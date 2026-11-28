@@ -389,7 +389,7 @@ def _finish_current_and_cancel_future_pauses(conn, user_id, today):
         SET end_date = ?
         WHERE user_id = ?
           AND is_active = 1
-          AND start_date <= ?
+          AND start_date < ?
           AND end_date > ?
         """,
         (today, user_id, today, today)
@@ -402,7 +402,7 @@ def _finish_current_and_cancel_future_pauses(conn, user_id, today):
         SET is_active = 0
         WHERE user_id = ?
           AND is_active = 1
-          AND start_date > ?
+          AND start_date >= ?
         """,
         (user_id, today)
     )
