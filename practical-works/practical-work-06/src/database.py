@@ -170,6 +170,8 @@ def get_habit_by_id(habit_id, user_id):
         habit = dict(row)
         habit["days"] = json.loads(habit["days"])
         habit["is_focus"] = bool(habit["is_focus"])
+        habit["is_active"] = bool(habit["is_active"])
+        habit["created_at"] = str(habit["created_at"])[:10] if habit.get("created_at") else ""
         habit["task"] = habit["name"]
         habit["minimum_task"] = "Минимум: " + habit["minimum"]
         habit["duration"] = "В своём темпе"
