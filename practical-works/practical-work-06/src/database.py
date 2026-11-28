@@ -246,9 +246,9 @@ def save_habit(user_id, form_data):
             INSERT INTO habits (
                 user_id, name, type, trigger, action, period,
                 goal, minimum, days, is_focus, replacement_plan,
-                icon, color
+                icon, color, created_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (user_id,) + data + (created_at,)
         )
