@@ -238,7 +238,7 @@ def save_habit(user_id, form_data):
                 data + (habit_id, user_id)
             )
 
-            return habit_id
+            return int(habit_id)
 
         cursor = conn.execute(
             """
