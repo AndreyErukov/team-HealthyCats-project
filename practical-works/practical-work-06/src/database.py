@@ -240,6 +240,7 @@ def save_habit(user_id, form_data):
 
             return int(habit_id)
 
+        created_at = str(form_data.get("created_at") or date.today().isoformat())[:10]
         cursor = conn.execute(
             """
             INSERT INTO habits (
@@ -249,7 +250,7 @@ def save_habit(user_id, form_data):
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (user_id,) + data
+            (user_id,) + data + (created_at,)
         )
 
         return cursor.lastrowid
