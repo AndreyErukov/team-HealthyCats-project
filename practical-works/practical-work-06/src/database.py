@@ -265,7 +265,7 @@ def upsert_habit_log(user_id, habit_id, log_date, status, reason=None):
         ).fetchone()
 
         if owner is None:
-            return None
+            return False
 
         conn.execute(
             """
@@ -280,6 +280,7 @@ def upsert_habit_log(user_id, habit_id, log_date, status, reason=None):
             """,
             (habit_id, user_id, log_date, status, reason)
         )
+        return True
 
 
 def delete_habit_log(user_id, habit_id, log_date):
