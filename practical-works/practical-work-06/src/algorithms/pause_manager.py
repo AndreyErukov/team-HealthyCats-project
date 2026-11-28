@@ -102,7 +102,7 @@ def get_visible_pause(pauses, today_date):
         except (TypeError, ValueError):
             continue
 
-        if end_date <= today:
+        if end_date <= start_date or end_date <= today:
             continue
 
         if start_date <= today:
