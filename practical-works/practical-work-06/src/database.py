@@ -380,39 +380,46 @@ def get_user_pauses(user_id):
         return [dict(row) for row in rows]
 
 
-def _finish_current_and_cancel_future_pauses(conn, user_id, today):
-    # end_date — исключающая граница диапазона. Завершаем текущие паузы
-    # сегодняшним числом, сохраняя их активными в исторических данных.
-    conn.execute(
-        """
-        UPDATE pauses
-        SET end_date = ?
-        WHERE user_id = ?
-          AND is_active = 1
-          AND start_date < ?
-          AND end_date > ?
-        """,
-        (today, user_id, today, today)
-    )
-
-    # Отменяем только ещё не начавшиеся паузы. Прошлые записи не трогаем.
-    conn.execute(
-        """
-        UPDATE pauses
-        SET is_active = 0
-        WHERE user_id = ?
-          AND is_active = 1
-          AND start_date >= ?
-        """,
-        (user_id, today)
-    )
-
-
-def create_pause(user_id, start_date, end_date):
-    today = date.today().isoformat()
+def create_pause(user_id, start_date, end_date, today=None):
+    today = today or date.today().isoformat()
+    cutoff = max(start_date, today)
 
     with get_connection() as conn:
-        _finish_current_and_cancel_future_pauses(conn, user_id, today)
+        # Действующую паузу не обрезаем раньше начала новой:
+        # если новая начинается сегодня (cutoff == today) — режем по today,
+        # если в будущем — режем только при наложении на start_date.
+        conn.execute(
+            """
+            UPDATE pauses
+            SET end_date = ?
+            WHERE user_id = ?
+              AND is_active = 1
+              AND start_date < ?
+              AND end_date > ?
+            """,
+            (cutoff, user_id, cutoff, cutoff)
+        )
+
+        # Если новая пауза стартует сегодня/раньше — отменяем всё с today;
+        # если запланирована в будущем — заменяем только старые будущие паузы.
+        if start_date <= today:
+            conn.execute(
+                """
+                UPDATE pauses
+                SET is_active = 0
+                WHERE user_id = ? AND is_active = 1 AND start_date >= ?
+                """,
+                (user_id, today)
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE pauses
+                SET is_active = 0
+                WHERE user_id = ? AND is_active = 1 AND start_date > ?
+                """,
+                (user_id, today)
+            )
 
         cursor = conn.execute(
             """
@@ -425,11 +432,34 @@ def create_pause(user_id, start_date, end_date):
         return cursor.lastrowid
 
 
-def deactivate_pauses(user_id):
-    today = date.today().isoformat()
+def deactivate_pauses(user_id, today=None):
+    today = today or date.today().isoformat()
 
     with get_connection() as conn:
-        _finish_current_and_cancel_future_pauses(conn, user_id, today)
+        # Идущую паузу завершаем сегодняшним днём (прошлые дни остаются паузой).
+        conn.execute(
+            """
+            UPDATE pauses
+            SET end_date = ?
+            WHERE user_id = ?
+              AND is_active = 1
+              AND start_date < ?
+              AND end_date > ?
+            """,
+            (today, user_id, today, today)
+        )
+
+        # Паузы, начинающиеся сегодня или в будущем, отменяем целиком.
+        conn.execute(
+            """
+            UPDATE pauses
+            SET is_active = 0
+            WHERE user_id = ?
+              AND is_active = 1
+              AND start_date >= ?
+            """,
+            (user_id, today)
+        )
 
 
 if __name__ == "__main__":
