@@ -1,16 +1,25 @@
 import json
 import sqlite3
+from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 
 
 DB_PATH = Path(__file__).parent / "berezhno.db"
 
 
+@contextmanager
 def get_connection():
     conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        # Сохраняем стандартное поведение sqlite3: commit при успехе,
+        # rollback при исключении. В finally соединение закрывается явно.
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -193,14 +202,25 @@ def save_habit(user_id, form_data):
         form_data.get("color", "sage"),
     )
 
+    habit_id = form_data.get("id")
+
     with get_connection() as conn:
+        # Не разрешаем обновлять чужую привычку. Проверка выполняется
+        # до снятия флага is_focus у остальных привычек пользователя.
+        if habit_id:
+            owner = conn.execute(
+                "SELECT 1 FROM habits WHERE id = ? AND user_id = ?",
+                (habit_id, user_id)
+            ).fetchone()
+
+            if owner is None:
+                return None
+
         if bool(is_focus):
             conn.execute(
                 "UPDATE habits SET is_focus = 0 WHERE user_id = ?",
                 (user_id,)
             )
-
-        habit_id = form_data.get("id")
 
         if habit_id:
             conn.execute(
@@ -233,6 +253,15 @@ def save_habit(user_id, form_data):
 
 def upsert_habit_log(user_id, habit_id, log_date, status, reason=None):
     with get_connection() as conn:
+        # user_id из формы недостаточно: сначала проверяем владельца привычки.
+        owner = conn.execute(
+            "SELECT 1 FROM habits WHERE id = ? AND user_id = ?",
+            (habit_id, user_id)
+        ).fetchone()
+
+        if owner is None:
+            return None
+
         conn.execute(
             """
             INSERT INTO habit_logs (
@@ -346,12 +375,39 @@ def get_user_pauses(user_id):
         return [dict(row) for row in rows]
 
 
+def _finish_current_and_cancel_future_pauses(conn, user_id, today):
+    # end_date — исключающая граница диапазона. Завершаем текущие паузы
+    # сегодняшним числом, сохраняя их активными в исторических данных.
+    conn.execute(
+        """
+        UPDATE pauses
+        SET end_date = ?
+        WHERE user_id = ?
+          AND is_active = 1
+          AND start_date <= ?
+          AND end_date > ?
+        """,
+        (today, user_id, today, today)
+    )
+
+    # Отменяем только ещё не начавшиеся паузы. Прошлые записи не трогаем.
+    conn.execute(
+        """
+        UPDATE pauses
+        SET is_active = 0
+        WHERE user_id = ?
+          AND is_active = 1
+          AND start_date > ?
+        """,
+        (user_id, today)
+    )
+
+
 def create_pause(user_id, start_date, end_date):
+    today = date.today().isoformat()
+
     with get_connection() as conn:
-        conn.execute(
-            "UPDATE pauses SET is_active = 0 WHERE user_id = ?",
-            (user_id,)
-        )
+        _finish_current_and_cancel_future_pauses(conn, user_id, today)
 
         cursor = conn.execute(
             """
@@ -365,11 +421,12 @@ def create_pause(user_id, start_date, end_date):
 
 
 def deactivate_pauses(user_id):
+    today = date.today().isoformat()
+
     with get_connection() as conn:
-        conn.execute(
-            "UPDATE pauses SET is_active = 0 WHERE user_id = ?",
-            (user_id,)
-        )
+        _finish_current_and_cancel_future_pauses(conn, user_id, today)
+
+
 if __name__ == "__main__":
     init_db()
 
@@ -401,7 +458,24 @@ if __name__ == "__main__":
         "color": "sage"
     }
 
-    habit_id = save_habit(user_id, test_habit)
+    # При повторном запуске используем уже созданную тестовую привычку.
+    with get_connection() as conn:
+        existing_habit = conn.execute(
+            """
+            SELECT id
+            FROM habits
+            WHERE user_id = ? AND name = ?
+            ORDER BY id
+            LIMIT 1
+            """,
+            (user_id, test_habit["name"])
+        ).fetchone()
+
+    habit_id = (
+        existing_habit["id"]
+        if existing_habit is not None
+        else save_habit(user_id, test_habit)
+    )
 
     print("Пользователь:", get_user_by_id(user_id))
     print("Привычки:", get_user_habits(user_id))
