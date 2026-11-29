@@ -23,16 +23,24 @@ def app(tmp_path):
         "DATABASE_PATH": str(tmp_path / "test.db"),
         "TIMEZONE": "Europe/Moscow",
     })
-    yield app
+    app_context = app.app_context()
+    app_context.push()
+    try:
+        yield app
+    finally:
+        app_context.pop()
 
 
 @pytest.fixture()
 def user_id(app):
-    return database.create_user(
+    user_id = database.create_user(
         "Тестовый пользователь",
         "tester",
         generate_password_hash("SafePassword123!")
     )
+    # Тесты не должны зависеть от того, на какой день недели попал запуск CI.
+    database.save_user_schedule(user_id, list(range(7)), True)
+    return user_id
 
 
 @pytest.fixture()
@@ -402,7 +410,10 @@ def test_statistics_schedule_and_settings_render(client, user_id):
     create_habit(user_id, name="Ежедневная привычка")
     for path in ("/schedule", "/statistics", "/settings", "/habits"):
         response = client.get(path)
-        assert response.status_code == 200
+        try:
+            assert response.status_code == 200
+        finally:
+            response.close()
         assert "бережно" in response.get_data(as_text=True)
     stats = client.get("/statistics").get_data(as_text=True)
     assert str(current_date().year) in stats
