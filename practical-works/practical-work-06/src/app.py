@@ -349,6 +349,8 @@ def create_app(test_config=None):
             "useful": sum(item["type"] == "useful" for item in items),
             "replacement": sum(item["type"] == "replacement" for item in items),
         }
+        if selected != "all":
+            items = [item for item in items if item["type"] == selected]
         return render_template(
             "habits.html", active="habits",
             habits=items, selected=selected, counts=counts
