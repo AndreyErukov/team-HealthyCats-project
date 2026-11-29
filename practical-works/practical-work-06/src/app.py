@@ -665,14 +665,22 @@ def create_app(test_config=None):
         )
 
     def render_error(error, code, message=None):
-        description = message or getattr(error, "description", "")
-        if not description:
-            description = {
-                400: "Запрос заполнен некорректно. Проверь данные и попробуй ещё раз.",
-                404: "Похоже, такой страницы или привычки нет.",
-                405: "Это действие недоступно для выбранного адреса.",
-                500: "Что-то пошло не так на нашей стороне. Попробуй ещё раз позже.",
-            }.get(code, "Не удалось выполнить запрос.")
+        defaults = {
+            400: "Запрос заполнен некорректно. Проверь данные и попробуй ещё раз.",
+            404: "Похоже, такой страницы или привычки нет.",
+            405: "Это действие недоступно для выбранного адреса.",
+            500: "Что-то пошло не так на нашей стороне. Попробуй ещё раз позже.",
+        }
+        # Werkzeug's default 405 description is English; always show our
+        # localized message unless the route supplied its own explanation.
+        if message:
+            description = message
+        elif code == 405:
+            description = defaults[405]
+        else:
+            description = getattr(error, "description", "") or defaults.get(
+                code, "Не удалось выполнить запрос."
+            )
         return render_template(
             "error.html", active="", code=code, message=description
         ), code
