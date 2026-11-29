@@ -29,7 +29,6 @@
 {%- endmacro %}
 {% macro csrf_field() -%}
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  {% if demo_token %}<input type="hidden" name="demo_token" value="{{ demo_token }}">{% endif %}
 {%- endmacro %}
 {% macro day_picker(selected, prefix='habit', short=false) -%}
   <div class="day-picker" data-days-group>
