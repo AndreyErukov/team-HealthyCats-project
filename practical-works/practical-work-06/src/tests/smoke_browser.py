@@ -29,7 +29,7 @@ def sign_in(page):
     page.locator("#login-password").fill(PASSWORD)
     page.locator('form[action="/login"] button[type="submit"]').click()
     page.wait_for_url("**/today")
-    expect(page.locator("h1")).to_contain_text("Сегодня")
+    expect(page.locator(".daily-plan")).to_be_visible()
 
 
 def main():
@@ -61,13 +61,13 @@ def main():
             if pending.count():
                 done_button = pending.locator('button[name="status"][value="done"]')
                 minimum_button = pending.locator('button[name="status"][value="minimum"]')
-                button = done_button if done_button.count() else minimum_button
+                selected_status = "done" if done_button.count() else "minimum"
+                button = done_button if selected_status == "done" else minimum_button
                 if button.count():
                     button.click()
                     page.wait_for_load_state("networkidle")
                     expect(pending).to_have_attribute(
-                        "data-task-status",
-                        "done" if done_button.count() else "minimum",
+                        "data-task-status", selected_status
                     )
 
         # Проверяем адаптивную ширину без горизонтального переполнения.
