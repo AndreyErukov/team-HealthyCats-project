@@ -444,7 +444,13 @@ def test_ai_json_route_rejects_missing_header_token(client):
     assert response.status_code == 400
 
 
-def test_russian_error_pages_for_400_404_405_and_500(app, client):
+def test_russian_error_pages_for_400_404_405_and_500(app):
+    # Добавляем тестовый маршрут до первого запроса: Flask запрещает
+    # менять карту маршрутов после начала обработки запросов.
+    app.add_url_rule("/force-error", "force_error", lambda: abort(500))
+    client = app.test_client()
+    client.get("/auth")
+
     assert client.get("/missing-route").status_code == 404
     missing = client.get("/missing-route").get_data(as_text=True)
     assert "Похоже, такой страницы" in missing
@@ -453,11 +459,10 @@ def test_russian_error_pages_for_400_404_405_and_500(app, client):
     assert method.status_code == 405
     assert "действие недоступно" in method.get_data(as_text=True)
 
-    invalid = post(client, "/habits/save", habit_data(type="bad"))
+    invalid = client.post("/habits/save", data={"name": "x"})
     assert invalid.status_code == 400
-    assert "Проверь данные" not in invalid.get_data(as_text=True) or "Выбери корректный тип" in invalid.get_data(as_text=True)
+    assert "Форма устарела" in invalid.get_data(as_text=True)
 
-    app.add_url_rule("/force-error", "force_error", lambda: abort(500))
     server_error = client.get("/force-error")
     assert server_error.status_code == 500
     assert "Что-то пошло не так" in server_error.get_data(as_text=True)
