@@ -244,7 +244,6 @@ def create_app(test_config=None):
             "days": DAYS,
             "periods": PERIODS,
             "csrf_token": session.get("csrf_token", ""),
-            "demo_token": "",
             "habit_count": habit_count,
         }
 
