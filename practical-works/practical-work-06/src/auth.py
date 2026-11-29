@@ -77,7 +77,7 @@ def init_auth(app):
         user_id = session.get("user_id")
         g.user = database.get_user_by_id(user_id) if user_id else None
         if user_id and g.user is None:
-            session.clear()
+            session.pop("user_id", None)
 
     @app.get("/auth")
     def auth_page():
