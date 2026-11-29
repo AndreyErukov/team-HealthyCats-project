@@ -393,6 +393,12 @@ def test_planned_pause_can_be_cancelled_early_without_erasing_history(client, us
     pauses = database.get_user_pauses(user_id)
     assert any(pause["start_date"] == start and pause["is_active"] == 1 for pause in pauses)
 
+    schedule_page = client.get("/schedule").get_data(as_text=True)
+    assert "Пауза запланирована" in schedule_page
+    assert "Отменить паузу" in schedule_page
+    assert start in schedule_page
+    assert end in schedule_page
+
     cancelled = post(
         client, "/schedule/save",
         {"intent": "resume", "days": [str(i) for i in range(7)]}
