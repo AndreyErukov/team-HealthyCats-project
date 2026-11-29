@@ -239,9 +239,9 @@ def test_habit_validation_has_russian_field_names(client, updates, expected_labe
 
 def test_habit_text_is_escaped(client):
     payload = '<script>alert("x")</script>'
-    response = post(client, "/habits/save", habit_data(name=payload))
+    response = post(client, "/habits/save", habit_data(name=payload), follow_redirects=True)
     html = response.get_data(as_text=True)
-    assert response.status_code == 400
+    assert response.status_code == 200
     assert payload not in html
     assert "&lt;script&gt;" in html
 
@@ -415,7 +415,11 @@ def test_csrf_rejects_missing_or_invalid_form_token_and_renders_russian_error(cl
     assert response.status_code == 400
     assert "Форма устарела" in response.get_data(as_text=True)
 
-    bad = post(client, "/habits/save", habit_data(), headers={"X-CSRF-Token": "bad"})
+    bad = client.post(
+        "/habits/save",
+        data={"csrf_token": "", **habit_data()},
+        headers={"X-CSRF-Token": "bad"},
+    )
     assert bad.status_code == 400
 
 
