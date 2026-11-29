@@ -9,7 +9,7 @@
 
 from functools import wraps
 import re
-from flask import redirect, render_template, request, session, url_for
+from flask import flash, g, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # Импортируем модуль базы данных. Если Андрей ещё не закончил database.py,
@@ -22,7 +22,7 @@ except ImportError:
 
 # Логин: от 3 до 50 символов, латиница, цифры и базовые знаки (подходит и для email)
 LOGIN_PATTERN = re.compile(r"^[a-zA-Z0-9._@+-]{3,50}$")
-MIN_PASSWORD_LENGTH = 6
+MIN_PASSWORD_LENGTH = 8
 
 
 # ---------------------------------------------------------------------------
@@ -56,8 +56,8 @@ def validate_registration_data(
             "латинские буквы, цифры или знаки . _ @ + -"
         )
 
-    if len(password or "") < MIN_PASSWORD_LENGTH:
-        return f"Пароль должен быть не короче {MIN_PASSWORD_LENGTH} символов."
+    if len(password or "") < MIN_PASSWORD_LENGTH or len(password or "") > 128:
+        return f"Пароль должен содержать от {MIN_PASSWORD_LENGTH} до 128 символов."
 
     if password_confirm is not None and password != password_confirm:
         return "Пароли не совпадают. Проверь ввод ещё раз."
@@ -92,7 +92,7 @@ def register_user(
         return {
             "ok": False,
             "user": None,
-            "error": "Пользователь с таким логином уже существует. Попробуй войти.",
+            "error": "Этот логин уже занят. Попробуй другой или войди.",
         }
 
     # Хешируем пароль (соль добавляется автоматически внутри werkzeug)
@@ -124,10 +124,14 @@ def authenticate_user(login: str, password: str, db=None) -> dict:
     user = db.get_user_by_login(clean_login)
     # Одинаковый текст ошибки при неверном логине и неверном пароле —
     # так нельзя перебором узнать, какие аккаунты есть в базе.
-    if not user or not check_password_hash(user["password_hash"], password):
-        return {"ok": False, "user": None, "error": "Неверный логин или пароль."}
-
-    return {"ok": True, "user": user, "error": None}
+    valid = False
+    if user:
+        try:
+            valid = check_password_hash(user["password_hash"], password)
+        except (TypeError, ValueError):
+            valid = False
+    if not valid:
+        return {"ok": False, "user": None, "error": "Не удалось войти. Проверь логин и пароль."}
 
 
 def get_current_user(db=None) -> dict | None:
@@ -150,10 +154,14 @@ def login_required(view_func):
     """
     @wraps(view_func)
     def wrapped_view(*args, **kwargs):
-        user = get_current_user()
+        user = getattr(g, "user", None)
+        if user is None:
+            user = get_current_user()
+            g.user = user
         if user is None:
             session.pop("user_id", None)
-            return redirect(url_for("auth"), code=303)
+            flash("Сначала войди в свой аккаунт.", "info")
+            return redirect(url_for("auth"))
         return view_func(*args, **kwargs)
 
     return wrapped_view
@@ -166,28 +174,40 @@ def login_required(view_func):
 def init_auth(app):
     """
     Подключает маршруты /auth, /login, /register и /logout к приложению Flask.
-    Имена endpoint сохранены точно такими же, как в шаблонах (url_for('logout') и др.).
     """
+
+    @app.before_request
+    def load_current_user():
+        if request.endpoint == "static":
+            g.user = None
+            return
+        user_id = session.get("user_id")
+        g.user = database.get_user_by_id(user_id) if (user_id and database is not None) else None
+        if user_id and g.user is None:
+            session.pop("user_id", None)
 
     @app.get("/auth")
     def auth():
-        if get_current_user() is not None:
-            return redirect(url_for("today"), code=303)
+        if getattr(g, "user", None) is not None:
+            return redirect(url_for("today"))
 
-        active_tab = request.args.get("tab", "login")
-        if active_tab not in ("login", "register"):
-            active_tab = "login"
+        tab = request.args.get("tab", "login")
+        if tab not in ("login", "register"):
+            tab = "login"
 
         return render_template(
             "auth.html",
-            active_tab=active_tab,
-            error=None,
+            tab=tab,
+            error="",
             form_login="",
             form_name="",
         )
 
-    @app.post("/login")
+    @app.route("/login", methods=["GET", "POST"])
     def login():
+        if request.method == "GET":
+            return redirect(url_for("auth", tab="login"))
+
         raw_login = request.form.get("login", "")
         password = request.form.get("password", "")
 
@@ -196,7 +216,7 @@ def init_auth(app):
             return (
                 render_template(
                     "auth.html",
-                    active_tab="login",
+                    tab="login",
                     error=result["error"],
                     form_login=raw_login.strip(),
                     form_name="",
@@ -206,14 +226,17 @@ def init_auth(app):
 
         session.clear()
         session["user_id"] = result["user"]["id"]
+        flash("С возвращением!", "success")
         return redirect(url_for("today"), code=303)
 
-    @app.post("/register")
+    @app.route("/register", methods=["GET", "POST"])
     def register():
+        if request.method == "GET":
+            return redirect(url_for("auth", tab="register"))
+
         raw_name = request.form.get("name", "")
         raw_login = request.form.get("login", "")
         password = request.form.get("password", "")
-        # Поле подтверждения пароля проверяется только если оно есть в HTML-форме
         password_confirm = (
             request.form.get("password_confirm")
             if "password_confirm" in request.form
@@ -225,7 +248,7 @@ def init_auth(app):
             return (
                 render_template(
                     "auth.html",
-                    active_tab="register",
+                    tab="register",
                     error=result["error"],
                     form_login=raw_login.strip(),
                     form_name=raw_name.strip(),
@@ -235,13 +258,14 @@ def init_auth(app):
 
         session.clear()
         session["user_id"] = result["user"]["id"]
+        flash("Аккаунт создан. Начнём с одного небольшого шага.", "success")
         return redirect(url_for("today"), code=303)
 
-    @app.route("/logout", methods=["GET", "POST"])
+    @app.post("/logout")
     def logout():
         session.clear()
-        return redirect(url_for("auth"), code=303)
-
+        flash("Ты вышел из аккаунта.", "info")
+        return redirect(url_for("auth"))
 
 # ---------------------------------------------------------------------------
 # 4. Локальная самопроверка (запуск: python auth.py)
