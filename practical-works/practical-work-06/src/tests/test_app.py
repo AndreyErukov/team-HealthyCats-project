@@ -412,10 +412,10 @@ def test_statistics_schedule_and_settings_render(client, user_id):
         response = client.get(path)
         try:
             assert response.status_code == 200
-            response.get_data()
+            html = response.get_data(as_text=True)
         finally:
             response.close()
-        assert "бережно" in response.get_data(as_text=True)
+        assert "бережно" in html
     stats = client.get("/statistics").get_data(as_text=True)
     assert str(current_date().year) in stats
 
@@ -543,4 +543,8 @@ def test_assets_are_served_without_demo_or_auth_database_lookup(client):
         "/static/js/today.js",
     ):
         response = client.get(path)
-        assert response.status_code == 200
+        try:
+            assert response.status_code == 200
+            response.get_data()
+        finally:
+            response.close()
