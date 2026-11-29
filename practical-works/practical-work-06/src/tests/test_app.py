@@ -412,6 +412,7 @@ def test_statistics_schedule_and_settings_render(client, user_id):
         response = client.get(path)
         try:
             assert response.status_code == 200
+            response.get_data()
         finally:
             response.close()
         assert "бережно" in response.get_data(as_text=True)
