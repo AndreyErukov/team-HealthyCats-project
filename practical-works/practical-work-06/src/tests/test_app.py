@@ -342,7 +342,7 @@ def test_today_page_uses_real_user_data_and_dynamic_date(client, user_id):
     assert response.status_code == 200
     assert "Тестовый пользователь" in html
     assert "Прогулка" in html
-    assert current_date().strftime("%d") in html
+    assert f"{current_date().day} " in html
     assert 'data-plan-paused="false"' in html
 
 
@@ -491,13 +491,13 @@ def test_csrf_accepts_json_header_for_ai_route(client):
     token = csrf_token(client)
     response = client.post(
         "/api/ai/analyze-miss",
-        json={"reason_id": "energy"},
+        json={"reason": "energy"},
         headers={"X-CSRF-Token": token},
     )
     assert response.status_code == 200
     body = response.get_json()
-    assert body["source"] == "local_fallback"
-    assert body["is_ai"] is False
+    assert body["ok"] is True
+    assert body["source"] == "fallback"
     assert body["advice"]
 
 
