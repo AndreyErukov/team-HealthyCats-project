@@ -8,7 +8,9 @@ from playwright.sync_api import sync_playwright
 
 BASE_URL = os.environ.get("BASE_URL", "http://127.0.0.1:5000").rstrip("/")
 AXE_URL = "https://cdnjs.cloudflare.com/ajax/libs/axe-core/4.10.3/axe.min.js"
-PAGES = ["/today", "/habits", "/habits/new", "/support", "/statistics", "/schedule", "/settings", "/auth"]
+PAGES = ["/today", "/habits", "/habits/new", "/support", "/statistics", "/schedule", "/settings"]
+LOGIN = os.environ.get("E2E_LOGIN", "artem")
+PASSWORD = os.environ.get("E2E_PASSWORD", "BerezhnoDemo2026!")
 
 
 def main():
@@ -18,7 +20,11 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1440, "height": 1000}, locale="ru-RU")
-        page.goto(BASE_URL + "/today")
+        page.goto(BASE_URL + "/auth")
+        page.locator("#login-username").fill(LOGIN)
+        page.locator("#login-password").fill(PASSWORD)
+        page.locator('form[action="/login"] button[type="submit"]').click()
+        page.wait_for_url("**/today")
         for theme in ["light", "dark"]:
             page.evaluate('(theme) => localStorage.setItem("healthycats.theme", theme)', theme)
             for path in PAGES:

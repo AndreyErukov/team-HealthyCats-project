@@ -5,17 +5,16 @@
   <header class="page-header today-header">
     <div>
       <p class="eyebrow">{{ date_label }}</p>
-      <h1>Доброе утро, {{ user.name }}<span class="greeting-dot">.</span></h1>
+      <h1>{{ greeting }}, {{ user.name }}<span class="greeting-dot">.</span></h1>
       <p class="page-subtitle">Маленький шаг — тоже шаг. Выбери комфортный темп на сегодня.</p>
     </div>
-    {# TODO(INTEGRATION): streak_calculator.py. #}
     <div class="streak-mini">
       <span class="icon-tile flame-tile">{{ icon("flame") }}</span>
       <div><span class="small-label">Твоя серия</span><strong>{{ stats.streak }} {{ stats.streak|day_word }} <span>подряд</span></strong></div>
     </div>
   </header>
   {% if paused %}
-    <div class="inline-notice pause-notice">{{ icon("pause") }}<span><strong>Сейчас можно выдохнуть.</strong> Включена демо-пауза, отметки временно недоступны.</span><a href="{{ url_for('schedule') }}">К расписанию {{ icon("arrow-right") }}</a></div>
+    <div class="inline-notice pause-notice">{{ icon("pause") }}<span><strong>Сейчас можно выдохнуть.</strong> Пауза активна, поэтому отметки временно недоступны.</span><a href="{{ url_for('schedule') }}">К расписанию {{ icon("arrow-right") }}</a></div>
   {% endif %}
   <div class="today-layout">
     <section class="daily-plan" aria-label="Твой план на сегодня" data-plan-paused="{{ 'true' if paused else 'false' }}">
@@ -67,9 +66,9 @@
         <span style="width: {{ (completed / total * 100) if total else 0 }}%"></span>
       </div>
       {% for group in groups %}
-        <section class="period-card {% if group.id == 'day' %}period-current{% endif %}"
+        <section class="period-card {% if group.id == current_period %}period-current{% endif %}"
                  aria-labelledby="period-{{ group.id }}">
-          <div class="period-heading"><span class="period-icon">{{ icon(group.icon) }}</span><h2 id="period-{{ group.id }}">{{ group.label }}</h2>{% if group.id == "day" %}<span class="now-badge"><i></i> Сейчас</span>{% endif %}<span class="period-caption">{{ group.time }}</span></div>
+          <div class="period-heading"><span class="period-icon">{{ icon(group.icon) }}</span><h2 id="period-{{ group.id }}">{{ group.label }}</h2>{% if group.id == current_period %}<span class="now-badge"><i></i> Сейчас</span>{% endif %}<span class="period-caption">{{ group.time }}</span></div>
           {% for habit in group.tasks %}{{ task_row(habit, logs.get(habit.id), paused) }}{% else %}<p class="empty-period">Здесь свободное время. {% if focus and focus.period == group.id %}Твой фокус — в карточке выше.{% endif %}</p>{% endfor %}
         </section>
       {% endfor %}
@@ -82,10 +81,9 @@
           <span class="icon-tile lavender-tile">{{ icon("lightbulb") }}</span>
           <h2>Совет дня</h2>
         </div>
-        {# TODO(INTEGRATION): miss_support.get_daily_tip. #}
-        <h3>Начни с малого</h3>
-        <p>Небольшие действия легче повторять регулярно. Упростить шаг — это тоже прогресс.</p>
-        <span class="tip-footnote"><span></span> Меньше давления, больше заботы</span>
+        <h3>{{ tip.title }}</h3>
+        <p>{{ tip.text }}</p>
+        <span class="tip-footnote"><span></span> {{ tip.footnote }}</span>
       </article>
       <article class="card aside-card">
         <div class="aside-title">

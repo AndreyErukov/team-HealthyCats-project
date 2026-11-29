@@ -28,17 +28,15 @@
                                                     aria-expanded="false"
                                                     aria-controls="ai-plan">{{ icon("sparkles") }} Сгенерировать план с ИИ</button>
       </div>
-      {# TODO(INTEGRATION): ai_client.py, ФТ-1.5. Никаких запросов к LLM. #}
       <div class="ai-placeholder" id="ai-plan" hidden>
-        <span class="demo-label">ИИ пока не подключён</span>
-        <h3>Здесь появится план от ИИ</h3>
-        <p>Пока можно выбрать один из трёх шаблонов или заполнить форму самостоятельно. Этот блок не генерирует рекомендации.</p>
+        <span class="demo-label">Помощник временно недоступен</span>
+        <h3>Составим план вместе</h3>
+        <p>Внешний ИИ-провайдер пока не настроен. Выбери шаблон или заполни форму самостоятельно.</p>
       </div>
-      {# TODO(INTEGRATION): check_habit_limit. Вручную: /habits/new?limit=1. #}
       <div class="inline-notice limit-warning"
            id="habit-limit-warning"
            {% if not limit_warning %}hidden{% endif %}
-           role="status">{{ icon("info") }}<p>Больше пяти привычек — заметная нагрузка. Попробуй начать с меньшего. Это пример предупреждения; лимит пока не подключён.</p></div>
+           role="status">{{ icon("info") }}<p>У тебя уже пять или больше привычек. Возможно, будет комфортнее сначала настроить существующие планы.</p></div>
       <form class="card habit-form"
             id="habit-form"
             action="{{ url_for('save_habit') }}"
