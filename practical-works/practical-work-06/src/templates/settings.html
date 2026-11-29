@@ -57,24 +57,16 @@
         </div>
         <aside class="settings-aside">
           <section class="card profile-settings">
-            <span class="avatar avatar-large">Е</span>
+            <span class="avatar avatar-large">{{ user.name[:1]|upper }}</span>
             <h2>{{ user.name }}</h2>
-            <p>Демонстрационный профиль</p>
-            <div class="profile-info-row"><span>Имя пользователя</span><strong>{{ user.name }}</strong></div>
-            <a href="{{ url_for('logout') }}"
-               class="button button-outline button-full">{{ icon("log-out") }} Выйти</a><small>Настоящая авторизация пока не подключена. Кнопка откроет экран входа и сбросит демо-сессию.</small>
+            <p>Личный профиль</p>
+            <div class="profile-info-row"><span>Имя пользователя</span><strong>{{ user.login }}</strong></div>
+            <form action="{{ url_for('logout') }}" method="post">
+              {{ csrf_field() }}
+              <button type="submit" class="button button-outline button-full">{{ icon("log-out") }} Выйти</button>
+            </form>
+            <small>Твои привычки и отметки сохраняются в аккаунте.</small>
           </section>
-          <details class="card demo-details">
-            <summary>{{ icon("info") }} О демоверсии {{ icon("chevron-down") }}</summary>
-            <div>
-              <p>Серии, статистика, советы и ИИ — заглушки. Изменения привычек и расписания хранятся только в памяти стенда.</p>
-              <p>Тестовый день: 9 ноября 2026. Тема и шрифт хранятся отдельно в localStorage.</p>
-              <form action="{{ url_for('reset_demo') }}" method="post">
-                {{ csrf_field() }}<button class="text-button"
-                                          type="submit">{{ icon("rotate-ccw") }} Сбросить демо-данные</button>
-              </form>
-            </div>
-          </details>
         </aside>
       </div>
 {% endblock %}
