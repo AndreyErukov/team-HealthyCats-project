@@ -122,8 +122,6 @@ def authenticate_user(login: str, password: str, db=None) -> dict:
         return {"ok": False, "user": None, "error": "Введи логин и пароль."}
 
     user = db.get_user_by_login(clean_login)
-    # Одинаковый текст ошибки при неверном логине и неверном пароле —
-    # так нельзя перебором узнать, какие аккаунты есть в базе.
     valid = False
     if user:
         try:
@@ -132,6 +130,8 @@ def authenticate_user(login: str, password: str, db=None) -> dict:
             valid = False
     if not valid:
         return {"ok": False, "user": None, "error": "Не удалось войти. Проверь логин и пароль."}
+
+    return {"ok": True, "user": user, "error": None}
 
 
 def get_current_user(db=None) -> dict | None:
