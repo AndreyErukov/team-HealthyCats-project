@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 import re
 
-from flask import jsonify, request
+from flask import g, jsonify, request
 
 try:
     from dotenv import load_dotenv
@@ -518,7 +518,9 @@ def _build_miss_context_from_db(habit_id: int, user_id: int) -> dict:
     done_count = sum(1 for lg in habit_logs if lg.get("status") == "done")
     minimum_count = sum(1 for lg in habit_logs if lg.get("status") == "minimum")
     reason_counter = Counter(
-        lg.get("miss_reason") for lg in misses if lg.get("miss_reason")
+        (lg.get("reason") or lg.get("miss_reason"))
+        for lg in misses
+        if (lg.get("reason") or lg.get("miss_reason"))
     )
     top_reasons = [
         {"reason": code, "count": count}
@@ -597,9 +599,11 @@ def init_ai_routes(app, require_auth: bool = True):
     """
 
     def _get_auth_user():
-        if not require_auth or get_current_user is None:
+        if not require_auth:
             return None, None
-        user = get_current_user()
+        user = getattr(g, "user", None)
+        if user is None and get_current_user is not None:
+            user = get_current_user()
         if user is None:
             return None, (jsonify({"ok": False, "error": "Нужно войти в аккаунт."}), 401)
         return user, None
@@ -622,7 +626,7 @@ def init_ai_routes(app, require_auth: bool = True):
             return auth_error
 
         payload = request.get_json(silent=True) or {}
-        reason_id = payload.get("reason", "other")
+        reason_id = payload.get("reason") or payload.get("reason_id") or "other"
         user_comment = payload.get("comment", "")
         context = payload.get("context") if isinstance(payload.get("context"), dict) else {}
 
