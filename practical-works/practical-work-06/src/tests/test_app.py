@@ -239,6 +239,52 @@ def test_create_edit_and_log_habit(client, user_id):
         ({"type": "replacement", "replacement_plan": ""}, "План замены"),
     ],
 )
+def test_habit_type_filter_is_applied_server_side(client, user_id):
+    create_habit(user_id, name="Утренняя прогулка", type="useful")
+    create_habit(
+        user_id,
+        name="Замена вечерней ленты",
+        type="replacement",
+        replacement_plan="Открыть книгу на одной странице",
+    )
+
+    useful = client.get("/habits?type=useful").get_data(as_text=True)
+    assert "Утренняя прогулка" in useful
+    assert "Замена вечерней ленты" not in useful
+    assert "Все" in useful
+    assert "Полезные" in useful
+
+    replacement = client.get("/habits?type=replacement").get_data(as_text=True)
+    assert "Замена вечерней ленты" in replacement
+    assert "Утренняя прогулка" not in replacement
+
+    all_habits = client.get("/habits?type=all").get_data(as_text=True)
+    assert "Утренняя прогулка" in all_habits
+    assert "Замена вечерней ленты" in all_habits
+
+
+def test_stale_user_session_keeps_csrf_token_for_next_login(app, user_id):
+    client = app.test_client()
+    client.get("/auth")
+    with client.session_transaction() as session:
+        session["user_id"] = 999999
+        old_csrf = session["csrf_token"]
+
+    response = client.get("/auth")
+    assert response.status_code == 200
+    with client.session_transaction() as session:
+        assert session.get("csrf_token") == old_csrf
+        assert "user_id" not in session
+
+    logged_in = post(
+        client, "/login",
+        {"login": "tester", "password": "SafePassword123!"},
+    )
+    assert logged_in.status_code == 303
+    with client.session_transaction() as session:
+        assert session.get("user_id") == user_id
+
+
 def test_habit_validation_has_russian_field_names(client, updates, expected_label):
     response = post(client, "/habits/save", habit_data(**updates))
     assert response.status_code == 400
