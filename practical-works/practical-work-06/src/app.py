@@ -643,15 +643,20 @@ def create_app(test_config=None):
         user_id = g.user["id"]
         today_value = current_date()
         week_start = today_value - timedelta(days=6)
+        habits = database.get_user_habits(user_id)
         logs = database.get_user_logs(
             user_id, week_start.isoformat(), today_value.isoformat()
         )
+        pauses = database.get_user_pauses(user_id)
         stats = _stub_weekly_stats(logs)
         year, month = today_value.year, today_value.month
         return render_template(
             "statistics.html",
             active="statistics",
             stats=stats,
+            habits=habits,
+            logs=logs,
+            pauses=pauses,
             heatmap=_stub_heatmap(today_value),
             days=DAYS,
             month_name=MONTH_NAMES[month - 1].capitalize(),
