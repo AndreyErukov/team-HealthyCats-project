@@ -225,6 +225,13 @@ def create_app(test_config=None):
     init_auth(app)
     init_ai_routes(app)
 
+    @app.after_request
+    def set_security_headers(response):
+        if response.mimetype == "text/html":
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "same-origin"
+        return response
+
     @app.context_processor
     def common_context():
         user = getattr(g, "user", None) or {"id": None, "name": "Гость"}
@@ -319,6 +326,11 @@ def create_app(test_config=None):
             soft_habit_id=soft_habit_id,
             tip=tip,
             current_period=_stub_current_period(current_time().hour),
+            greeting={
+                "morning": "Доброе утро",
+                "day": "Добрый день",
+                "evening": "Добрый вечер",
+            }[_stub_current_period(current_time().hour)],
         )
 
     @app.get("/habits")
@@ -521,9 +533,9 @@ def create_app(test_config=None):
             abort(400, description="Выбери хотя бы один рабочий день.")
 
         reminders = request.form.get("reminders") == "on"
-        database.save_user_schedule(user_id, work_days, reminders)
 
         if intent == "resume":
+            database.save_user_schedule(user_id, work_days, reminders)
             database.deactivate_pauses(user_id, today_str)
             flash("Пауза завершена. Возвращайся в комфортном темпе.", "success")
             return redirect(url_for("schedule"), code=303)
@@ -550,11 +562,13 @@ def create_app(test_config=None):
                     recommendation=None
                 ), 400
 
+            database.save_user_schedule(user_id, work_days, reminders)
             database.create_pause(
                 user_id, result["start_date"], result["end_date"], today_str
             )
             flash("Пауза сохранена. История предыдущих дней остаётся на месте.", "success")
         else:
+            database.save_user_schedule(user_id, work_days, reminders)
             flash("Расписание сохранено.", "success")
 
         return redirect(url_for("schedule"), code=303)
