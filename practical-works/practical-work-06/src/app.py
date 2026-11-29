@@ -14,10 +14,9 @@ import secrets
 from zoneinfo import ZoneInfo
 
 from flask import (
-    Flask, abort, current_app, flash, g, jsonify, redirect, render_template,
+    Flask, abort, current_app, flash, g, redirect, render_template,
     request, session, url_for
 )
-from werkzeug.exceptions import HTTPException, InternalServerError
 
 import database
 from algorithms import pause_manager
@@ -184,7 +183,9 @@ def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_mapping(
         SECRET_KEY=None,
-        DATABASE_PATH=str(Path(app.instance_path) / "berezhno.db"),
+        DATABASE_PATH=os.environ.get(
+            "DATABASE_PATH", str(Path(app.instance_path) / "berezhno.db")
+        ),
         TIMEZONE=os.environ.get("TIMEZONE", "Europe/Moscow"),
         MAX_CONTENT_LENGTH=64 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
