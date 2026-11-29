@@ -66,9 +66,9 @@
         <span style="width: {{ (completed / total * 100) if total else 0 }}%"></span>
       </div>
       {% for group in groups %}
-        <section class="period-card {% if group.id == 'day' %}period-current{% endif %}"
+        <section class="period-card {% if group.id == current_period %}period-current{% endif %}"
                  aria-labelledby="period-{{ group.id }}">
-          <div class="period-heading"><span class="period-icon">{{ icon(group.icon) }}</span><h2 id="period-{{ group.id }}">{{ group.label }}</h2>{% if group.id == "day" %}<span class="now-badge"><i></i> Сейчас</span>{% endif %}<span class="period-caption">{{ group.time }}</span></div>
+          <div class="period-heading"><span class="period-icon">{{ icon(group.icon) }}</span><h2 id="period-{{ group.id }}">{{ group.label }}</h2>{% if group.id == current_period %}<span class="now-badge"><i></i> Сейчас</span>{% endif %}<span class="period-caption">{{ group.time }}</span></div>
           {% for habit in group.tasks %}{{ task_row(habit, logs.get(habit.id), paused) }}{% else %}<p class="empty-period">Здесь свободное время. {% if focus and focus.period == group.id %}Твой фокус — в карточке выше.{% endif %}</p>{% endfor %}
         </section>
       {% endfor %}
