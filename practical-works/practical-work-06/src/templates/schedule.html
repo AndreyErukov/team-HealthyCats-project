@@ -39,24 +39,18 @@
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  name="reminders"
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  role="switch"
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  aria-label="Напоминания"
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 {% if schedule.reminders %}checked{% endif %}><span></span></label></div><p class="field-hint">В демо переключатель сохраняется, но уведомления не отправляются.</p></section>
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 {% if schedule.reminders %}checked{% endif %}><span></span></label></div><p class="field-hint">Настройка сохраняется в профиле. Доставка уведомлений пока не настроена.</p></section>
     </div>
-    {# TODO(INTEGRATION): schedule_adapter.analyze_habit_load, ФТ-3.4. #}
+    {% if recommendation %}
     <section class="card schedule-recommendation" data-schedule-recommendation>
       <span class="icon-tile lavender-tile">{{ icon("sparkles") }}</span>
       <div>
-        <span class="demo-label">Пример авторекомендации</span>
-        <h2>Убрать пятницу из расписания?</h2>
-        <p>Чуть больше свободного времени в конце недели. Это готовый пример, а не анализ твоих отметок.</p>
-        <p class="recommendation-feedback"
-           data-recommendation-feedback
-           hidden
-           aria-live="polite">Пятница убрана. Нажми «Сохранить», чтобы применить изменения.</p>
+        <h2>{{ recommendation.title }}</h2>
+        <p>{{ recommendation.text }}</p>
       </div>
-      <button class="button button-outline"
-              type="button"
-              data-remove-day="4">Применить {{ icon("check") }}</button>
+      <button class="button button-outline" type="button" data-remove-day="{{ recommendation.day }}">Применить {{ icon("check") }}</button>
     </section>
+    {% endif %}
     <div class="schedule-save-panel">
       <div>
         <strong>Расписание может меняться вместе с тобой.</strong>
