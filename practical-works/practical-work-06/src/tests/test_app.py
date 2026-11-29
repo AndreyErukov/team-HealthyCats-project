@@ -229,16 +229,6 @@ def test_create_edit_and_log_habit(client, user_id):
     assert database.get_user_logs(user_id, today, today) == []
 
 
-@pytest.mark.parametrize(
-    ("updates", "expected_label"),
-    [
-        ({"name": ""}, "Название"),
-        ({"goal": ""}, "Обычный шаг"),
-        ({"minimum": ""}, "Минимальный шаг"),
-        ({"days": []}, "день недели"),
-        ({"type": "replacement", "replacement_plan": ""}, "План замены"),
-    ],
-)
 def test_habit_type_filter_is_applied_server_side(client, user_id):
     create_habit(user_id, name="Утренняя прогулка", type="useful")
     create_habit(
@@ -285,6 +275,16 @@ def test_stale_user_session_keeps_csrf_token_for_next_login(app, user_id):
         assert session.get("user_id") == user_id
 
 
+@pytest.mark.parametrize(
+    ("updates", "expected_label"),
+    [
+        ({"name": ""}, "Название"),
+        ({"goal": ""}, "Обычный шаг"),
+        ({"minimum": ""}, "Минимальный шаг"),
+        ({"days": []}, "день недели"),
+        ({"type": "replacement", "replacement_plan": ""}, "План замены"),
+    ],
+)
 def test_habit_validation_has_russian_field_names(client, updates, expected_label):
     response = post(client, "/habits/save", habit_data(**updates))
     assert response.status_code == 400
