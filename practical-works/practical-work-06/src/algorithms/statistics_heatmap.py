@@ -8,37 +8,33 @@ DONE_STATUSES = ("done", "minimum")
 
 def _is_date_paused(day, pauses):
     """True, если день попадает в активную паузу: start <= day < end."""
-    if pauses is None:
+    if not pauses:
         return False
     for pause in pauses:
         if not pause.get("is_active"):
             continue
-        start_day = date.fromisoformat(pause["start_date"])
-        end_day = date.fromisoformat(pause["end_date"])
+        if not pause.get("start_date") or not pause.get("end_date"):
+            continue
+        start_day = date.fromisoformat(str(pause["start_date"])[:10])
+        end_day = date.fromisoformat(str(pause["end_date"])[:10])
         if start_day <= day < end_day:
             return True
     return False
 
 
-def _count_planned(day, habits):
-    """Сколько активных привычек назначено на этот день недели."""
+def _get_planned_ids(day, habits):
+    """Множество id активных привычек, запланированных на day с учётом created_at."""
     weekday = day.weekday()
-    planned = 0
+    planned_ids = set()
     for habit in habits:
         if not habit.get("is_active", True):
             continue
+        created_at = habit.get("created_at")
+        if created_at and date.fromisoformat(str(created_at)[:10]) > day:
+            continue
         if weekday in habit.get("days", []):
-            planned += 1
-    return planned
-
-
-def _get_active_ids(habits):
-    """Множество id активных привычек."""
-    active_ids = set()
-    for habit in habits:
-        if habit.get("is_active", True):
-            active_ids.add(habit.get("id"))
-    return active_ids
+            planned_ids.add(habit.get("id"))
+    return planned_ids
 
 
 def _get_level(planned, completed):
@@ -59,39 +55,36 @@ def _get_level(planned, completed):
 
 def get_weekly_stats(habits, logs, pauses, week_start_date):
     """Считает статистику за 7 дней, начиная с week_start_date."""
-    week_start = date.fromisoformat(week_start_date)
-    week_end = week_start + timedelta(days=6)
+    week_start = date.fromisoformat(str(week_start_date)[:10])
 
-    # План: дни на паузе не учитываются
+    planned_by_date = {}
     planned = 0
     for offset in range(7):
         day = week_start + timedelta(days=offset)
+        day_key = day.isoformat()
         if _is_date_paused(day, pauses):
-            continue
-        planned += _count_planned(day, habits)
+            planned_by_date[day_key] = set()
+        else:
+            ids = _get_planned_ids(day, habits)
+            planned_by_date[day_key] = ids
+            planned += len(ids)
 
-    # Выполнения за эти 7 дней
-    active_ids = _get_active_ids(habits)
-    completed = 0
-    minimums = 0
+    status_by_pair = {}
     for log in logs:
-        if log.get("habit_id") not in active_ids:
+        log_date = str(log.get("log_date") or "")[:10]
+        habit_id = log.get("habit_id")
+        if habit_id not in planned_by_date.get(log_date, set()):
             continue
-        log_day = date.fromisoformat(log["log_date"])
-        if log_day < week_start or log_day > week_end:
-            continue
-
         status = log.get("status")
-        if status in DONE_STATUSES:
-            completed += 1
-        if status == "minimum":
-            minimums += 1
+        if status not in DONE_STATUSES:
+            continue
+        pair = (habit_id, log_date)
+        if status_by_pair.get(pair) != "done":
+            status_by_pair[pair] = status
 
-    # Защита от деления на ноль
-    if planned > 0:
-        completion_rate = round(completed / planned * 100)
-    else:
-        completion_rate = 0
+    completed = len(status_by_pair)
+    minimums = sum(1 for status in status_by_pair.values() if status == "minimum")
+    completion_rate = round(completed / planned * 100) if planned > 0 else 0
 
     return {
         "planned": planned,
@@ -103,21 +96,16 @@ def get_weekly_stats(habits, logs, pauses, week_start_date):
 
 def build_heatmap_matrix(year, month, habits, logs, pauses):
     """Строит матрицу недель месяца для тепловой карты."""
-    # Заранее считаем выполнения по датам
-    active_ids = _get_active_ids(habits)
-    completed_by_date = {}
+    done_ids_by_date = {}
     for log in logs:
-        if log.get("habit_id") not in active_ids:
-            continue
-        if log.get("status") in DONE_STATUSES:
-            log_date = log["log_date"]
-            completed_by_date[log_date] = completed_by_date.get(log_date, 0) + 1
+        if log.get("status") in DONE_STATUSES and log.get("log_date"):
+            log_date = str(log["log_date"])[:10]
+            done_ids_by_date.setdefault(log_date, set()).add(log.get("habit_id"))
 
     matrix = []
     for week in calendar.monthcalendar(year, month):
         week_row = []
         for day_number in week:
-            # Пустая клетка до 1-го или после последнего числа
             if day_number == 0:
                 week_row.append({"day": 0, "level": 0})
                 continue
@@ -126,13 +114,13 @@ def build_heatmap_matrix(year, month, habits, logs, pauses):
             day_key = day.isoformat()
             is_paused = _is_date_paused(day, pauses)
 
-            # День на паузе не портит planned
             if is_paused:
-                planned = 0
+                planned_ids = set()
             else:
-                planned = _count_planned(day, habits)
+                planned_ids = _get_planned_ids(day, habits)
 
-            completed = completed_by_date.get(day_key, 0)
+            planned = len(planned_ids)
+            completed = len(done_ids_by_date.get(day_key, set()) & planned_ids)
 
             week_row.append({
                 "day": day_number,
@@ -145,7 +133,6 @@ def build_heatmap_matrix(year, month, habits, logs, pauses):
         matrix.append(week_row)
 
     return matrix
-
 
 if __name__ == "__main__":
     sample_habits = [
