@@ -1,11 +1,14 @@
 """
-Модуль подключения к внешней языковой модели (LLM API) для сервиса «бережно».
+Модуль подключения к внешним языковым моделям (LLM API) для сервиса «бережно».
+Поддерживает:
+- Основной провайдер: GigaChat API (Сбер) — OAuth 2.0 с кэшированием токена и SSL Минцифры.
+- Резервный провайдер: OpenRouter (и любые OpenAI-совместимые API) — прямой Bearer-ключ.
+- Локальный fallback без падений, если ключ не задан или API недоступен.
+
 Реализует:
 - ФТ-1.5: ИИ-генерация плана привычки (POST /api/ai/generate-plan)
 - ФТ-5.3: Бережный разбор пропуска (POST /api/ai/analyze-miss)
-- ФТ-5.4: Универсальная интеграция с LLM API + безопасный fallback
-
-Работает с готовыми файлами data/ai_prompts.json и data/miss_reasons.json.
+- ФТ-5.4: Интеграция с внешней LLM по API + безопасный fallback
 """
 
 from collections import Counter
@@ -14,6 +17,9 @@ import json
 import os
 from pathlib import Path
 import re
+import threading
+import time
+import uuid
 
 from flask import g, jsonify, request
 
@@ -29,13 +35,18 @@ except ImportError:
     requests = None
 
 try:
+    import urllib3
+except ImportError:
+    urllib3 = None
+
+try:
     from auth import get_current_user
 except ImportError:
     get_current_user = None
 
 
 # ---------------------------------------------------------------------------
-# 1. Константы и алгоритм 1: загрузка готовых промптов и справочников из data/
+# 1. Константы и загрузка промптов / справочников из data/
 # ---------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -43,6 +54,22 @@ DATA_DIR = BASE_DIR / "data"
 
 ALLOWED_TYPES = ("useful", "replacement")
 ALLOWED_PERIODS = ("morning", "day", "evening")
+
+DEFAULT_GIGACHAT_BASE_URL = "https://api.giga.chat/v1"
+DEFAULT_GIGACHAT_AUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+DEFAULT_GIGACHAT_MODEL = "GigaChat-2"
+DEFAULT_GIGACHAT_SCOPE = "GIGACHAT_API_PERS"
+
+DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3.5-lightning:free"
+
+# Потокобезопасный кэш OAuth-токена GigaChat (обновляется за 5 минут до истечения)
+_GIGACHAT_TOKEN_LOCK = threading.Lock()
+_GIGACHAT_TOKEN_CACHE = {
+    "cache_key": None,
+    "token": None,
+    "expires_at": 0.0,
+}
 
 DEFAULT_REASON_LABELS = {
     "time": "Не хватило времени",
@@ -86,7 +113,6 @@ DEFAULT_FALLBACK_ADVICE = {
     ),
 }
 
-# Резервные промпты используются только если data/ai_prompts.json отсутствует или повреждён.
 DEFAULT_PROMPTS = {
     "generate_habit_plan": {
         "system_prompt": (
@@ -134,10 +160,7 @@ def _render_template(template: str, variables: dict[str, str | int]) -> str:
 
 
 def load_prompt_pair(task_key: str) -> dict[str, str]:
-    """
-    Читает system_prompt и user_template для task_key из data/ai_prompts.json.
-    Ключи в репозитории: 'generate_habit_plan' и 'analyze_miss'.
-    """
+    """Читает system_prompt и user_template для task_key из data/ai_prompts.json."""
     fallback = DEFAULT_PROMPTS[task_key]
     data = _load_json_file("ai_prompts.json")
     if not isinstance(data, dict):
@@ -157,10 +180,7 @@ def load_prompt_pair(task_key: str) -> dict[str, str]:
 
 
 def load_miss_reasons() -> dict[str, dict[str, str]]:
-    """
-    Загружает словарь причин пропуска из data/miss_reasons.json:
-    {reason_id: {"label": str, "fallback_advice": str}}.
-    """
+    """Загружает справочник причин пропуска и fallback-советов из data/miss_reasons.json."""
     reasons = {
         code: {
             "label": DEFAULT_REASON_LABELS[code],
@@ -205,63 +225,195 @@ def get_fallback_miss_advice(reason_id: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 2. Алгоритм 2: Универсальный OpenAI-совместимый клиент LLM
+# 2. Конфигурация и универсальный клиент (GigaChat OAuth + OpenRouter)
 # ---------------------------------------------------------------------------
 
-def get_llm_config() -> dict:
-    """Читает параметры подключения к LLM API из переменных окружения (.env)."""
-    raw_timeout = os.environ.get("LLM_TIMEOUT", "15").strip()
+def _parse_timeout(raw_value: str, default: int = 15) -> int:
     try:
-        timeout = max(3, min(60, int(raw_timeout)))
+        return max(3, min(60, int((raw_value or "").strip())))
     except ValueError:
-        timeout = 15
+        return default
+
+
+def _build_chat_url(base_url: str) -> str:
+    """Приводит адрес вида .../v1 и .../v1/chat/completions к единому URL."""
+    clean = (base_url or "").strip().rstrip("/")
+    if not clean:
+        return f"{DEFAULT_GIGACHAT_BASE_URL}/chat/completions"
+    if clean.endswith("/chat/completions"):
+        return clean
+    return f"{clean}/chat/completions"
+
+
+def _detect_provider(base_url: str, model: str, explicit_provider: str = "") -> str:
+    """Определяет тип подключения: 'gigachat' (OAuth) или 'openai' (Bearer)."""
+    explicit = (explicit_provider or "").strip().lower()
+    if explicit in ("gigachat", "sber"):
+        return "gigachat"
+    if explicit in ("openrouter", "openai", "mistral", "groq", "gemini"):
+        return "openai"
+
+    lower_url = (base_url or "").lower()
+    lower_model = (model or "").lower()
+    if "giga.chat" in lower_url or "sberbank.ru" in lower_url or lower_model.startswith("gigachat"):
+        return "gigachat"
+    return "openai"
+
+
+def _resolve_ssl_verify(ca_bundle: str, verify_flag: str) -> bool | str:
+    """
+    Возвращает параметр verify для requests:
+    - путь к файлу сертификата Минцифры (LLM_CA_BUNDLE), если указан и существует;
+    - False, если явно задано LLM_VERIFY_SSL=0;
+    - True по умолчанию.
+    """
+    bundle = (ca_bundle or "").strip()
+    if bundle:
+        path = Path(bundle)
+        if not path.is_absolute():
+            path = BASE_DIR / path
+        if path.exists():
+            return str(path)
+
+    if (verify_flag or "1").strip().lower() in ("0", "false", "no", "off"):
+        if urllib3 is not None:
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+        return False
+
+    return True
+
+
+def get_llm_config() -> dict:
+    """Читает параметры основного LLM API из переменных окружения (.env)."""
+    base_url = os.environ.get("LLM_BASE_URL", DEFAULT_GIGACHAT_BASE_URL).strip()
+    explicit_provider = os.environ.get("LLM_PROVIDER", "").strip()
+    raw_model = os.environ.get("LLM_MODEL", "").strip()
+
+    provider = _detect_provider(base_url, raw_model, explicit_provider)
+    default_model = DEFAULT_GIGACHAT_MODEL if provider == "gigachat" else DEFAULT_OPENROUTER_MODEL
 
     return {
+        "provider": provider,
         "api_key": os.environ.get("LLM_API_KEY", "").strip(),
-        "base_url": os.environ.get(
-            "LLM_BASE_URL",
-            "https://openrouter.ai/api/v1/chat/completions",
-        ).strip(),
-        "model": os.environ.get(
-            "LLM_MODEL",
-            "meta-llama/llama-3.3-70b-instruct:free",
-        ).strip(),
-        "timeout": timeout,
+        "base_url": base_url,
+        "chat_url": _build_chat_url(base_url),
+        "model": raw_model or default_model,
+        "auth_url": os.environ.get("LLM_AUTH_URL", DEFAULT_GIGACHAT_AUTH_URL).strip(),
+        "scope": os.environ.get("LLM_SCOPE", DEFAULT_GIGACHAT_SCOPE).strip(),
+        "timeout": _parse_timeout(os.environ.get("LLM_TIMEOUT", "15")),
+        "verify": _resolve_ssl_verify(
+            os.environ.get("LLM_CA_BUNDLE", ""),
+            os.environ.get("LLM_VERIFY_SSL", "1"),
+        ),
     }
 
 
-def call_llm(
+def get_fallback_llm_config() -> dict | None:
+    """
+    Читает параметры резервного LLM API (например, OpenRouter),
+    если в .env задан FALLBACK_LLM_API_KEY.
+    """
+    api_key = os.environ.get("FALLBACK_LLM_API_KEY", "").strip()
+    if not api_key:
+        return None
+
+    base_url = os.environ.get("FALLBACK_LLM_BASE_URL", DEFAULT_OPENROUTER_BASE_URL).strip()
+    raw_model = os.environ.get("FALLBACK_LLM_MODEL", DEFAULT_OPENROUTER_MODEL).strip()
+    provider = _detect_provider(
+        base_url,
+        raw_model,
+        os.environ.get("FALLBACK_LLM_PROVIDER", ""),
+    )
+
+    return {
+        "provider": provider,
+        "api_key": api_key,
+        "base_url": base_url,
+        "chat_url": _build_chat_url(base_url),
+        "model": raw_model or DEFAULT_OPENROUTER_MODEL,
+        "auth_url": os.environ.get("FALLBACK_LLM_AUTH_URL", DEFAULT_GIGACHAT_AUTH_URL).strip(),
+        "scope": os.environ.get("FALLBACK_LLM_SCOPE", DEFAULT_GIGACHAT_SCOPE).strip(),
+        "timeout": _parse_timeout(os.environ.get("FALLBACK_LLM_TIMEOUT", os.environ.get("LLM_TIMEOUT", "15"))),
+        "verify": _resolve_ssl_verify(
+            os.environ.get("FALLBACK_LLM_CA_BUNDLE", ""),
+            os.environ.get("FALLBACK_LLM_VERIFY_SSL", "1"),
+        ),
+    }
+
+
+def _get_gigachat_token(cfg: dict, force_refresh: bool = False) -> dict:
+    """
+    Получает и кэширует OAuth access_token для GigaChat API.
+    Токен живёт 30 минут; обновляется автоматически за 5 минут до истечения.
+    """
+    cache_key = (cfg["api_key"], cfg["auth_url"], cfg["scope"])
+    now = time.time()
+
+    with _GIGACHAT_TOKEN_LOCK:
+        if (
+            not force_refresh
+            and _GIGACHAT_TOKEN_CACHE["cache_key"] == cache_key
+            and _GIGACHAT_TOKEN_CACHE["token"]
+            and now < _GIGACHAT_TOKEN_CACHE["expires_at"]
+        ):
+            return {"ok": True, "token": _GIGACHAT_TOKEN_CACHE["token"], "error": None}
+
+        raw_key = cfg["api_key"]
+        auth_header = raw_key if raw_key.lower().startswith("basic ") else f"Basic {raw_key}"
+        headers = {
+            "Authorization": auth_header,
+            "RqUID": str(uuid.uuid4()),
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        }
+
+        try:
+            response = requests.post(
+                cfg["auth_url"],
+                headers=headers,
+                data={"scope": cfg["scope"]},
+                timeout=cfg["timeout"],
+                verify=cfg["verify"],
+            )
+            response.raise_for_status()
+            data = response.json()
+            token = data.get("access_token")
+            if not isinstance(token, str) or not token.strip():
+                return {"ok": False, "token": None, "error": "GigaChat OAuth не вернул access_token."}
+
+            # expires_at у Сбера обычно приходит в миллисекундах Unix-времени
+            raw_exp = data.get("expires_at")
+            if isinstance(raw_exp, (int, float)) and raw_exp > 0:
+                exp_sec = raw_exp / 1000.0 if raw_exp > 1e11 else float(raw_exp)
+                safe_exp = max(now + 60.0, exp_sec - 300.0)
+            else:
+                safe_exp = now + 25 * 60
+
+            _GIGACHAT_TOKEN_CACHE["cache_key"] = cache_key
+            _GIGACHAT_TOKEN_CACHE["token"] = token.strip()
+            _GIGACHAT_TOKEN_CACHE["expires_at"] = safe_exp
+            return {"ok": True, "token": token.strip(), "error": None}
+        except requests.Timeout:
+            return {"ok": False, "token": None, "error": "Превышено время ожидания GigaChat OAuth."}
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else "unknown"
+            return {"ok": False, "token": None, "error": f"GigaChat OAuth вернул HTTP {status}."}
+        except requests.RequestException as exc:
+            return {"ok": False, "token": None, "error": f"Ошибка сети при авторизации GigaChat: {exc}"}
+        except (TypeError, ValueError):
+            return {"ok": False, "token": None, "error": "Некорректный JSON от GigaChat OAuth."}
+
+
+def _call_provider(
+    cfg: dict,
     system_prompt: str,
     user_prompt: str,
-    temperature: float = 0.4,
-    max_tokens: int = 500,
+    temperature: float,
+    max_tokens: int,
 ) -> dict:
-    """
-    Отправляет запрос в OpenAI-совместимый API (OpenRouter, Mistral AI, Groq, Gemini).
-    Всегда возвращает {"ok": bool, "text": str | None, "error": str | None}.
-    Никогда не выбрасывает необработанных исключений.
-    """
-    if requests is None:
-        return {
-            "ok": False,
-            "text": None,
-            "error": "Библиотека requests не установлена (pip install requests).",
-        }
-
-    cfg = get_llm_config()
+    """Выполняет один запрос к выбранному провайдеру (GigaChat или OpenAI-совместимому)."""
     if not cfg["api_key"]:
-        return {
-            "ok": False,
-            "text": None,
-            "error": "Не задан LLM_API_KEY в файле .env.",
-        }
-
-    headers = {
-        "Authorization": f"Bearer {cfg['api_key']}",
-        "Content-Type": "application/json",
-    }
-    if "openrouter.ai" in cfg["base_url"]:
-        headers["X-Title"] = "Berezhno Habit Tracker"
+        return {"ok": False, "text": None, "error": "Не задан LLM_API_KEY в файле .env."}
 
     payload = {
         "model": cfg["model"],
@@ -273,32 +425,96 @@ def call_llm(
         "max_tokens": max_tokens,
     }
 
-    try:
-        response = requests.post(
-            cfg["base_url"],
-            headers=headers,
-            json=payload,
-            timeout=cfg["timeout"],
-        )
-        response.raise_for_status()
-        data = response.json()
-        text = data["choices"][0]["message"]["content"]
-        if not isinstance(text, str) or not text.strip():
-            return {"ok": False, "text": None, "error": "Модель вернула пустой ответ."}
-        return {"ok": True, "text": text.strip(), "error": None}
-    except requests.Timeout:
-        return {"ok": False, "text": None, "error": "Превышено время ожидания ответа ИИ."}
-    except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "unknown"
-        return {"ok": False, "text": None, "error": f"Провайдер ИИ вернул HTTP {status}."}
-    except requests.RequestException as exc:
-        return {"ok": False, "text": None, "error": f"Ошибка сети при запросе к ИИ: {exc}"}
-    except (KeyError, IndexError, TypeError, ValueError):
-        return {"ok": False, "text": None, "error": "Неожиданный формат ответа от провайдера ИИ."}
+    attempts = 2 if cfg["provider"] == "gigachat" else 1
+    for attempt in range(attempts):
+        if cfg["provider"] == "gigachat":
+            token_res = _get_gigachat_token(cfg, force_refresh=(attempt > 0))
+            if not token_res["ok"]:
+                return {"ok": False, "text": None, "error": token_res["error"]}
+            bearer = token_res["token"]
+        else:
+            raw_key = cfg["api_key"]
+            bearer = raw_key[7:].strip() if raw_key.lower().startswith("bearer ") else raw_key
+
+        headers = {
+            "Authorization": f"Bearer {bearer}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        if "openrouter.ai" in cfg["chat_url"].lower():
+            headers["X-Title"] = "Berezhno Habit Tracker"
+
+        try:
+            response = requests.post(
+                cfg["chat_url"],
+                headers=headers,
+                json=payload,
+                timeout=cfg["timeout"],
+                verify=cfg["verify"],
+            )
+            # Если токен GigaChat истёк раньше срока — сбрасываем кэш и повторяем 1 раз
+            if response.status_code == 401 and cfg["provider"] == "gigachat" and attempt == 0:
+                continue
+
+            response.raise_for_status()
+            data = response.json()
+            text = data["choices"][0]["message"]["content"]
+            if not isinstance(text, str) or not text.strip():
+                return {"ok": False, "text": None, "error": "Модель вернула пустой ответ."}
+            return {"ok": True, "text": text.strip(), "error": None}
+        except requests.Timeout:
+            return {"ok": False, "text": None, "error": "Превышено время ожидания ответа ИИ."}
+        except requests.HTTPError as exc:
+            status = exc.response.status_code if exc.response is not None else "unknown"
+            return {"ok": False, "text": None, "error": f"Провайдер ИИ вернул HTTP {status}."}
+        except requests.RequestException as exc:
+            return {"ok": False, "text": None, "error": f"Ошибка сети при запросе к ИИ: {exc}"}
+        except (KeyError, IndexError, TypeError, ValueError):
+            return {"ok": False, "text": None, "error": "Неожиданный формат ответа от провайдера ИИ."}
+
+    return {"ok": False, "text": None, "error": "Не удалось выполнить запрос к провайдеру ИИ."}
+
+
+def call_llm(
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float = 0.4,
+    max_tokens: int = 500,
+) -> dict:
+    """
+    Отправляет запрос в основной API (GigaChat или OpenRouter).
+    Если основной API недоступен и в .env задан FALLBACK_LLM_API_KEY,
+    автоматически пробует резервный API (например, OpenRouter).
+    Никогда не выбрасывает необработанных исключений.
+    """
+    if requests is None:
+        return {
+            "ok": False,
+            "text": None,
+            "error": "Библиотека requests не установлена (pip install requests).",
+        }
+
+    primary_cfg = get_llm_config()
+    primary_res = _call_provider(primary_cfg, system_prompt, user_prompt, temperature, max_tokens)
+    if primary_res["ok"]:
+        return primary_res
+
+    fallback_cfg = get_fallback_llm_config()
+    if fallback_cfg is not None:
+        fallback_res = _call_provider(fallback_cfg, system_prompt, user_prompt, temperature, max_tokens)
+        if fallback_res["ok"]:
+            return fallback_res
+        return {
+            "ok": False,
+            "text": None,
+            "error": f"Основной API: {primary_res['error']}; резервный API: {fallback_res['error']}",
+        }
+
+    return primary_res
 
 
 # ---------------------------------------------------------------------------
-# 3. Алгоритм 3: Генерация плана привычки + очистка и нормализация JSON (ФТ-1.5)
+# 3. Генерация плана привычки + очистка и нормализация JSON (ФТ-1.5)
 # ---------------------------------------------------------------------------
 
 def _extract_json_block(raw_text: str) -> dict | None:
@@ -326,7 +542,6 @@ def _normalize_days(raw_days) -> list[int]:
         return [0, 1, 2, 3, 4]
 
     ints = [d for d in raw_days if isinstance(d, int) and not isinstance(d, bool)]
-    # Автоисправление, если модель выдала нумерацию 1..7 вместо 0..6
     if ints and 0 not in ints and max(ints) == 7 and min(ints) >= 1:
         ints = [d - 1 for d in ints]
 
@@ -408,10 +623,7 @@ def _build_fallback_plan(user_goal: str) -> dict:
 
 
 def generate_habit_plan(user_goal: str, llm_caller=None) -> dict:
-    """
-    Генерирует структуру привычки по описанию пользователя (ФТ-1.5).
-    Использует секцию generate_habit_plan из data/ai_prompts.json.
-    """
+    """Генерирует структуру привычки по описанию пользователя (ФТ-1.5)."""
     clean_goal = re.sub(r"\s+", " ", (user_goal or "")).strip()
     if len(clean_goal) < 3:
         return {
@@ -447,7 +659,7 @@ def generate_habit_plan(user_goal: str, llm_caller=None) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 4. Алгоритм 4: Бережный разбор пропуска (ФТ-5.3) + контекст + Flask-маршруты
+# 4. Бережный разбор пропуска (ФТ-5.3) + контекст + Flask-маршруты
 # ---------------------------------------------------------------------------
 
 def _sanitize_advice(raw_text: str) -> str:
@@ -489,7 +701,7 @@ def _format_top_reasons(raw_top_reasons, reasons_map: dict[str, dict[str, str]])
 def _build_miss_context_from_db(habit_id: int, user_id: int) -> dict:
     """
     Собирает контекст за последние 14 дней из database.py.
-    Если algorithms/miss_support.py уже влит — делегирует расчёт ему.
+    Использует algorithms.miss_support.prepare_ai_miss_context(habit, habit_logs).
     """
     import database
 
@@ -503,18 +715,18 @@ def _build_miss_context_from_db(habit_id: int, user_id: int) -> dict:
         lg for lg in all_logs
         if lg.get("habit_id") == habit["id"] and str(lg.get("log_date", "")) >= cutoff
     ]
-    misses = [
-        lg for lg in habit_logs
-        if lg.get("status") in ("skipped", "missed", "relapse")
-    ]
 
     try:
         from algorithms import miss_support
         if hasattr(miss_support, "prepare_ai_miss_context"):
-            return miss_support.prepare_ai_miss_context(habit, habit_logs, misses)
+            return miss_support.prepare_ai_miss_context(habit, habit_logs)
     except Exception:
         pass
 
+    misses = [
+        lg for lg in habit_logs
+        if lg.get("status") in ("skipped", "missed", "relapse")
+    ]
     done_count = sum(1 for lg in habit_logs if lg.get("status") == "done")
     minimum_count = sum(1 for lg in habit_logs if lg.get("status") == "minimum")
     reason_counter = Counter(
@@ -528,12 +740,12 @@ def _build_miss_context_from_db(habit_id: int, user_id: int) -> dict:
     ]
 
     return {
-        "habit_title": habit.get("name", ""),
-        "regular_step": habit.get("goal", ""),
-        "minimum_step": habit.get("minimum", ""),
-        "done_last_14_days": done_count,
-        "minimum_last_14_days": minimum_count,
-        "misses_last_14_days": len(misses),
+        "habit_name": habit.get("name", ""),
+        "goal": habit.get("goal", ""),
+        "minimum": habit.get("minimum", ""),
+        "done_count": done_count,
+        "minimum_count": minimum_count,
+        "miss_count": len(misses),
         "top_reasons": top_reasons,
     }
 
@@ -544,10 +756,7 @@ def analyze_miss(
     user_comment: str = "",
     llm_caller=None,
 ) -> dict:
-    """
-    Формирует бережный разбор пропуска (ФТ-5.3).
-    Подставляет все 8 плейсхолдеров в data/ai_prompts.json -> analyze_miss.
-    """
+    """Формирует бережный разбор пропуска (ФТ-5.3) по шаблону data/ai_prompts.json."""
     reasons_map = load_miss_reasons()
     clean_reason = reason_id if reason_id in reasons_map else "other"
     selected_reason = reasons_map[clean_reason]["label"]
@@ -648,6 +857,13 @@ def init_ai_routes(app, require_auth: bool = True):
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
+    # Проверка нормализации URL и автоопределения провайдера
+    assert _build_chat_url("https://api.giga.chat/v1") == "https://api.giga.chat/v1/chat/completions"
+    assert _build_chat_url("https://api.giga.chat/v1/") == "https://api.giga.chat/v1/chat/completions"
+    assert _build_chat_url("https://openrouter.ai/api/v1/chat/completions") == "https://openrouter.ai/api/v1/chat/completions"
+    assert _detect_provider("https://api.giga.chat/v1", "GigaChat-2") == "gigachat"
+    assert _detect_provider("https://openrouter.ai/api/v1", "nvidia/nemotron-3.5-lightning:free") == "openai"
+
     captured_prompts = {}
 
     def _mock_llm_plan(system_prompt, user_prompt, **kwargs):
@@ -680,13 +896,13 @@ if __name__ == "__main__":
         }
 
     sample_ctx = {
-        "habit_title": "Чтение перед сном",
-        "regular_step": "10 страниц",
-        "minimum_step": "1 страница",
-        "done_last_14_days": 6,
-        "minimum_last_14_days": 3,
-        "misses_last_14_days": 2,
-        "top_reasons": [{"reason": "time", "count": 2}],
+        "habit_name": "Чтение перед сном",
+        "goal": "10 страниц",
+        "minimum": "1 страница",
+        "done_count": 6,
+        "minimum_count": 3,
+        "miss_count": 2,
+        "top_reasons": [{"reason": "Не хватило времени", "count": 2}],
     }
     miss_res = analyze_miss("energy", context=sample_ctx, llm_caller=_mock_llm_miss)
     assert miss_res["source"] == "ai"
@@ -704,4 +920,4 @@ if __name__ == "__main__":
     assert fb_miss["ok"] is True and fb_miss["source"] == "fallback"
     assert len(fb_miss["advice"]) > 20
 
-    print("Все проверки ai_client.py успешно пройдены!")
+    print("Все локальные проверки ai_client.py успешно пройдены!")
