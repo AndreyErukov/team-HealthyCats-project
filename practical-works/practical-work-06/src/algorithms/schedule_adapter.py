@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 
 WINDOW_DAYS = 14
+DONE_STATUSES = ("done", "minimum")
 MISS_STATUSES = ("skipped", "relapse")
 
 # Названия дней для заголовка ("Убрать пятницу...")
@@ -15,23 +16,55 @@ WEEKDAY_PLURAL = [
 ]
 
 
-def _build_day_kinds(habit, recent_logs, today):
+def _parse_date(value):
+    """Безопасно парсит дату YYYY-MM-DD или YYYY-MM-DD HH:MM:SS."""
+    if not value:
+        return None
+    return date.fromisoformat(str(value)[:10])
+
+
+def _is_date_paused(day, pauses):
+    """True, если день попадает в активную паузу: start <= day < end."""
+    if not pauses:
+        return False
+    for pause in pauses:
+        if not pause.get("is_active"):
+            continue
+        start_day = _parse_date(pause.get("start_date"))
+        end_day = _parse_date(pause.get("end_date"))
+        if start_day is not None and end_day is not None and start_day <= day < end_day:
+            return True
+    return False
+
+
+def _clean_days(days):
+    """Убирает дубликаты и некорректные номера дней недели."""
+    unique_days = set()
+    for weekday in days or []:
+        if isinstance(weekday, int) and not isinstance(weekday, bool) and 0 <= weekday < 7:
+            unique_days.add(weekday)
+    return sorted(unique_days)
+
+
+def _build_day_kinds(habit, recent_logs, today, pauses=None):
     """Для каждого дня окна определяет вид: done, minimum, miss или empty."""
     # Словарь {дата: статус} для этой привычки
     statuses = {}
     for log in recent_logs:
-        if log.get("habit_id") != habit.get("id"):
+        if log.get("habit_id") != habit.get("id") or not log.get("log_date"):
             continue
-        statuses[log["log_date"]] = log.get("status")
+        log_date = str(log["log_date"])[:10]
+        if statuses.get(log_date) in DONE_STATUSES:
+            continue
+        statuses[log_date] = log.get("status")
 
     # Окно: 14 дней до today включительно, но не раньше даты создания
     window_start = today - timedelta(days=WINDOW_DAYS - 1)
-    if habit.get("created_at") is not None:
-        created_day = date.fromisoformat(habit["created_at"])
-        if created_day > window_start:
-            window_start = created_day
+    created_day = _parse_date(habit.get("created_at"))
+    if created_day is not None and created_day > window_start:
+        window_start = created_day
 
-    habit_days = habit.get("days", [])
+    habit_days = _clean_days(habit.get("days", []))
     day_kinds = []
     day = window_start
     while day <= today:
@@ -42,6 +75,8 @@ def _build_day_kinds(habit, recent_logs, today):
             kind = "done"
         elif status == "minimum":
             kind = "minimum"
+        elif _is_date_paused(day, pauses):
+            kind = "empty"
         elif status in MISS_STATUSES:
             kind = "miss"
         elif is_scheduled and day != today:
@@ -75,7 +110,7 @@ def _find_heavy_weekday(habit_days, day_kinds):
     if len(habit_days) <= 1:
         return None
 
-    for weekday in sorted(habit_days):
+    for weekday in habit_days:
         misses = 0
         completions = 0
         for item in day_kinds:
@@ -108,11 +143,11 @@ def _is_minimum_too_often(day_kinds):
     return minimums / completions > 0.6
 
 
-def analyze_habit_load(habit, recent_logs, today_date):
+def analyze_habit_load(habit, recent_logs, today_date=None, pauses=None):
     """Проверяет три правила по порядку и возвращает первую рекомендацию."""
-    today = date.fromisoformat(today_date)
-    habit_days = habit.get("days", [])
-    day_kinds = _build_day_kinds(habit, recent_logs, today)
+    today = _parse_date(today_date) if today_date else date.today()
+    habit_days = _clean_days(habit.get("days", []))
+    day_kinds = _build_day_kinds(habit, recent_logs, today, pauses=pauses)
 
     recommendation = None
 
@@ -165,7 +200,7 @@ def _make_logs(habit_id, dates, status):
 
 
 if __name__ == "__main__":
-    sample_habit = {"id": 1, "name": "Читать", "days": [0, 1, 2, 3, 4], "created_at": "2026-11-01"}
+    sample_habit = {"id": 1, "name": "Читать", "days": [0, 1, 2, 3, 4], "created_at": "2026-11-01 12:00:00"}
     today_date = "2026-11-15"  # воскресенье, окно 2–15 ноября
 
     # Правило 1: логов нет, пропуски подряд (приоритет выше remove_weekday)
@@ -173,6 +208,10 @@ if __name__ == "__main__":
     assert res["needs_adaptation"] is True
     assert res["recommendation"]["type"] == "suggest_pause"
     assert res["recommendation"]["remove_day"] is None
+
+    # Пауза на весь период не считается пропусками
+    full_pause = [{"start_date": "2026-11-02", "end_date": "2026-11-16", "is_active": True}]
+    assert analyze_habit_load(sample_habit, [], today_date, pauses=full_pause)["needs_adaptation"] is False
 
     # Правило 2: пн–чт выполнены, обе пятницы пропущены
     mon_to_thu = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05",
@@ -192,8 +231,8 @@ if __name__ == "__main__":
     res = analyze_habit_load(sample_habit, mixed_logs, today_date)
     assert res["recommendation"]["type"] == "lower_regular_step"
 
-    # Последний оставшийся день недели убирать нельзя
-    friday_habit = {"id": 2, "name": "Бассейн", "days": [4], "created_at": "2026-11-01"}
+    # Последний оставшийся день недели убирать нельзя (даже если пришёл дубль)
+    friday_habit = {"id": 2, "name": "Бассейн", "days": [4, 4], "created_at": ""}
     res = analyze_habit_load(friday_habit, [], today_date)
     assert res["needs_adaptation"] is False and res["recommendation"] is None
 
