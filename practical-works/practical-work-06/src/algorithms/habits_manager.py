@@ -1,55 +1,27 @@
-"""Модуль 1. algorithms/habits_manager.py — Шаблоны, формула, лимит и фильтрация.
+"""habits_manager: лимит привычек, формула, шаблоны и фильтрация."""
 
-Требования ТЗ: ФТ-1.1, ФТ-1.2, ФТ-1.3, ФТ-1.4, ФТ-3.1, ФТ-4.2.
-Экраны: «Мои привычки» и «Создание привычки».
-
-Структура привычки (dict):
-    {
-        "id": int, "name": str,
-        "trigger": str, "action": str, "formula": str,
-        "category": "useful" | "replacement",
-        "is_focus": bool, "is_active": bool,
-        "replacement_plan": str, "template_id": str,
-    }
-"""
-
-from __future__ import annotations
-
-import copy
-
-# ---------------------------------------------------------------------------
-# ФТ-1.1 — Лимит активных привычек (жёсткая блокировка при превышении)
-# ---------------------------------------------------------------------------
-
-MAX_ACTIVE_HABITS = 5
+ALLOWED_TABS = ("all", "useful", "replacement")
 
 
-def check_habit_limit(active_habits: list[dict], max_limit: int = 5) -> dict:
-    """Проверяет, не превышен ли лимит активных привычек.
+def check_habit_limit(active_habits, max_limit=5):
+    """Проверяет, достигнут ли лимит активных привычек."""
+    current_count = 0
+    for habit in active_habits:
+        # Если ключа is_active нет, считаем привычку активной
+        if habit.get("is_active", True):
+            current_count += 1
 
-    Считает количество активных привычек (is_active == True, если ключ
-    есть; если ключа нет — привычка считается активной). Проверяет,
-    достигнут ли лимит (count >= max_limit). Если лимит достигнут —
-    формирует предупреждение о жёсткой блокировке.
-
-    Args:
-        active_habits: список привычек (dict).
-        max_limit: максимальное число активных привычек (по умолчанию 5).
-
-    Returns:
-        dict: {"exceeded": bool, "current_count": int,
-               "max_limit": int, "warning": str | None}
-    """
-    current_count = sum(1 for h in active_habits if h.get("is_active", True))
     exceeded = current_count >= max_limit
+
+    # Мягкое предупреждение без жёсткой блокировки
     warning = None
     if exceeded:
         warning = (
-            f"Лимит активных привычек ({max_limit}) достигнут: "
-            f"сейчас активно {current_count}. "
-            "Создание новой привычки заблокировано — "
-            "завершите или отключите одну из текущих."
+            f"У вас уже {current_count} активных привычек. "
+            f"Новичкам легче удерживать не больше {max_limit}. "
+            "Добавить ещё одну можно, но лучше сначала закрепить текущие."
         )
+
     return {
         "exceeded": exceeded,
         "current_count": current_count,
@@ -58,157 +30,125 @@ def check_habit_limit(active_habits: list[dict], max_limit: int = 5) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# ФТ-1.2 — Формула привычки «После [триггер] я [действие]»
-# ---------------------------------------------------------------------------
-
-def build_trigger_formula(trigger: str, action: str) -> str:
-    """Собирает строку формулы привычки по шаблону «После [trigger] я [action]».
-
-    Без завершающей точки. Если trigger или action пустые (или только
-    пробелы) — возвращает пустую строку.
-
-    Args:
-        trigger: триггер (например, «пробуждения»).
-        action: действие (например, «выпью стакан воды»).
-
-    Returns:
-        str: формула или пустая строка "".
-    """
-    trigger = (trigger or "").strip()
-    action = (action or "").strip()
-    if not trigger or not action:
+def build_trigger_formula(trigger, action):
+    """Собирает строку 'После {trigger} я {action}.'"""
+    # None считаем пустым полем
+    if trigger is None or action is None:
         return ""
-    return f"После {trigger} я {action}"
+
+    clean_trigger = trigger.strip()
+    # Убираем точки в конце, чтобы не получилась двойная точка
+    clean_action = action.strip().rstrip(".").strip()
+
+    if clean_trigger == "" or clean_action == "":
+        return ""
+
+    return f"После {clean_trigger} я {clean_action}."
 
 
-# ---------------------------------------------------------------------------
-# ФТ-1.3 — Шаблон формы для экрана «Создание привычки»
-# ---------------------------------------------------------------------------
-
-def create_form_template(template_id: str, templates_list: list[dict]) -> dict | None:
-    """Ищет шаблон с template_id в templates_list.
-
-    Если найден — возвращает копию словаря шаблона с добавленным полем
-    "template_fields" (поля для заполнения habit_form.html) и значениями
-    по умолчанию {id: None, is_focus: False, replacement_plan: ""}.
-    Если не найден — возвращает None.
-
-    Args:
-        template_id: идентификатор шаблона.
-        templates_list: список шаблонов (dict с ключами id, name, fields).
-
-    Returns:
-        dict | None: копия шаблона с полем "template_fields" или None.
-    """
+def create_from_template(template_id, templates_list):
+    """Возвращает данные для формы привычки по шаблону или None."""
     for template in templates_list:
         if template.get("id") == template_id:
-            result = copy.deepcopy(template)
-            fields = template.get("fields") or {}
-            result["template_fields"] = {
-                "id": None,
-                "is_focus": False,
-                "replacement_plan": "",
-                **copy.deepcopy(fields),
-            }
-            return result
+            # Копируем поля, чтобы не менять исходный шаблон
+            form_data = dict(template["fields"])
+            if "days" in form_data:
+                form_data["days"] = list(form_data["days"])
+
+            # Поля по умолчанию
+            form_data["id"] = None
+            form_data["is_focus"] = False
+            if "replacement_plan" not in form_data:
+                form_data["replacement_plan"] = ""
+            return form_data
+
     return None
 
 
-# ---------------------------------------------------------------------------
-# ФТ-1.4 — Фильтрация и сортировка для экрана «Мои привычки»
-# ---------------------------------------------------------------------------
+def _get_habit_id(habit):
+    """Ключ сортировки: id привычки (0, если id нет)."""
+    habit_id = habit.get("id")
+    if habit_id is None:
+        return 0
+    return habit_id
 
-VALID_TABS = ("all", "useful", "replacement")
 
+def filter_and_sort_habits(habits, tab="all"):
+    """Считает счётчики, фильтрует по вкладке и сортирует привычки."""
+    # Неизвестная вкладка заменяется на "all"
+    selected_tab = tab
+    if selected_tab not in ALLOWED_TABS:
+        selected_tab = "all"
 
-def filter_and_sort_habits(habits: list[dict], tab: str = "all") -> dict:
-    """Фильтрует и сортирует привычки по выбранной вкладке.
+    counts = {"all": 0, "useful": 0, "replacement": 0}
+    focus_habits = []
+    other_habits = []
 
-    1) Считает счётчики по всем активным привычкам:
-       all, useful, replacement.
-    2) Если tab не входит в ("all", "useful", "replacement") — сбрасывает
-       на "all".
-    3) Отбирает подходящие привычки и сортирует: сначала привычки с
-       is_focus == True, затем по имени.
+    for habit in habits:
+        if not habit.get("is_active", True):
+            continue
 
-    Args:
-        habits: список привычек (dict).
-        tab: вкладка — "all", "useful" или "replacement".
+        habit_type = habit.get("type")
+        counts["all"] += 1
+        if habit_type == "useful":
+            counts["useful"] += 1
+        elif habit_type == "replacement":
+            counts["replacement"] += 1
 
-    Returns:
-        dict: {"habits": list[dict], "selected": str,
-               "counts": {"all": int, "useful": int, "replacement": int}}
-    """
-    active = [h for h in habits if h.get("is_active", True)]
-    counts = {
-        "all": len(active),
-        "useful": sum(1 for h in active if h.get("category") == "useful"),
-        "replacement": sum(1 for h in active if h.get("category") == "replacement"),
+        # Подходит ли привычка под выбранную вкладку
+        if selected_tab == "all" or habit_type == selected_tab:
+            if habit.get("is_focus"):
+                focus_habits.append(habit)
+            else:
+                other_habits.append(habit)
+
+    # Сначала фокус, затем остальные по id
+    focus_habits.sort(key=_get_habit_id)
+    other_habits.sort(key=_get_habit_id)
+
+    return {
+        "habits": focus_habits + other_habits,
+        "selected": selected_tab,
+        "counts": counts,
     }
-    selected = tab if tab in VALID_TABS else "all"
-    if selected == "all":
-        filtered = list(active)
-    else:
-        filtered = [h for h in active if h.get("category") == selected]
-    filtered.sort(key=lambda h: (not h.get("is_focus", False), h.get("name", "").lower()))
-    return {"habits": filtered, "selected": selected, "counts": counts}
-
-
-# ---------------------------------------------------------------------------
-# Демо-данные и самопроверка
-# ---------------------------------------------------------------------------
-
-DEMO_TEMPLATES: list[dict] = [
-    {"id": "morning", "name": "Утренняя привычка",
-     "fields": {"trigger": "пробуждения", "action": "выпью стакан воды"}},
-    {"id": "reading", "name": "Чтение",
-     "fields": {"trigger": "завтрака", "action": "прочитаю 10 минут"}},
-    {"id": "health", "name": "Здоровье",
-     "fields": {"trigger": "обеда", "action": "пройдусь пешком 15 минут"}},
-]
-
-DEMO_HABITS: list[dict] = [
-    {"id": 1, "name": "Утренняя зарядка", "trigger": "пробуждения",
-     "action": "сделаю 5-минутную зарядку", "category": "useful",
-     "is_focus": True, "is_active": True, "replacement_plan": "", "template_id": "morning"},
-    {"id": 2, "name": "Чтение 10 минут", "trigger": "завтрака",
-     "action": "прочитаю 10 минут", "category": "useful",
-     "is_focus": False, "is_active": True, "replacement_plan": "", "template_id": "reading"},
-    {"id": 3, "name": "Без сладкого после 18:00", "trigger": "ужина",
-     "action": "не буду есть сладкое", "category": "replacement",
-     "is_focus": False, "is_active": True,
-     "replacement_plan": "Вместо сладкого — чай с мёдом", "template_id": ""},
-    {"id": 4, "name": "Медитация", "trigger": "обеда",
-     "action": "помедитирую 5 минут", "category": "useful",
-     "is_focus": False, "is_active": False, "replacement_plan": "", "template_id": ""},
-]
 
 
 if __name__ == "__main__":
-    # ФТ-1.1: лимит
-    print(check_habit_limit(DEMO_HABITS))
-    assert check_habit_limit(DEMO_HABITS)["current_count"] == 3
-    assert check_habit_limit(DEMO_HABITS, max_limit=3)["exceeded"] is True
-    assert check_habit_limit(DEMO_HABITS, max_limit=3)["warning"] is not None
+    sample_habits = [
+        {"id": 3, "name": "Вода", "type": "useful", "is_focus": False, "is_active": True},
+        {"id": 2, "name": "Чай вместо сладкого", "type": "replacement", "is_focus": True, "is_active": True},
+        {"id": 1, "name": "Чтение", "type": "useful", "is_focus": False},
+        {"id": 4, "name": "Архив", "type": "useful", "is_focus": False, "is_active": False},
+    ]
 
-    # ФТ-1.2: формула
-    assert build_trigger_formula("пробуждения", "выпью стакан воды") == \
-        "После пробуждения я выпью стакан воды"
-    assert build_trigger_formula("", "действие") == ""
-    assert build_trigger_formula("триггер", "  ") == ""
+    # Лимит: пустой список, 4, 5 и 6 привычек
+    many_habits = []
+    for number in range(1, 7):
+        many_habits.append({"id": number, "is_active": True})
+    assert check_habit_limit([])["exceeded"] is False
+    assert check_habit_limit(many_habits[:4])["exceeded"] is False
+    assert check_habit_limit(many_habits[:5])["exceeded"] is True
+    assert check_habit_limit(many_habits)["warning"] is not None
 
-    # ФТ-1.3: шаблон формы
-    tpl = create_form_template("morning", DEMO_TEMPLATES)
-    assert tpl is not None and tpl["template_fields"]["trigger"] == "пробуждения"
-    assert tpl["template_fields"]["is_focus"] is False
-    assert create_form_template("unknown", DEMO_TEMPLATES) is None
+    # Формула
+    assert build_trigger_formula("  обеда ", "прочитаю 10 страниц.") == "После обеда я прочитаю 10 страниц."
+    assert build_trigger_formula("", "прочитаю") == ""
 
-    # ФТ-1.4: фильтр и сортировка
-    res = filter_and_sort_habits(DEMO_HABITS, tab="replacement")
-    assert res["counts"] == {"all": 3, "useful": 2, "replacement": 1}
-    assert res["selected"] == "replacement"
-    assert filter_and_sort_habits(DEMO_HABITS, tab="bad")["selected"] == "all"
-    assert filter_and_sort_habits(DEMO_HABITS)["habits"][0]["is_focus"] is True
+    # Шаблоны
+    sample_templates = [
+        {"id": "reading", "title": "Читать понемногу",
+         "fields": {"name": "Читать каждый день", "type": "useful", "days": [0, 1, 2, 3, 4]}},
+    ]
+    form = create_from_template("reading", sample_templates)
+    assert form["id"] is None and form["is_focus"] is False
+    assert form["days"] is not sample_templates[0]["fields"]["days"]
+    assert create_from_template("unknown", sample_templates) is None
 
-    print("habits_manager: все проверки пройдены ✓")
+    # Фильтрация: неизвестная вкладка не падает, фокус первый
+    result = filter_and_sort_habits(sample_habits, tab="strange")
+    assert result["selected"] == "all"
+    assert result["counts"] == {"all": 3, "useful": 2, "replacement": 1}
+    assert result["habits"][0]["id"] == 2
+    assert filter_and_sort_habits([])["habits"] == []
+
+    print("OK: habits_manager прошёл проверку!")
