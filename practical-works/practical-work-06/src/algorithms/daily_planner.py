@@ -38,6 +38,9 @@ def get_today_habits(habits, today_date, pauses, global_work_days=None, include_
             continue
         if weekday in habit.get("days", []):
             today_habits.append(habit)
+        created_at = habit.get("created_at")
+        if created_at and str(created_at)[:10] > today_date[:10]:
+            continue
 
     return today_habits
 
@@ -54,15 +57,18 @@ def get_daily_focus(today_habits):
     # Фокус никто не отметил — берём первую привычку
     return today_habits[0]
 
+def get_current_period(current_hour):
+    """Возвращает текущий период суток: morning, day или evening."""
+    if 5 <= current_hour < 12:
+        return "morning"
+    elif 12 <= current_hour < 18:
+        return "day"
+    else:
+        return "evening"
 
 def group_by_time_of_day(today_habits, current_hour, focus_habit=None):
     """Раскладывает привычки по утру, дню и вечеру."""
-    if 5 <= current_hour < 12:
-        current_period = "morning"
-    elif 12 <= current_hour < 17:
-        current_period = "day"
-    else:
-        current_period = "evening"
+    current_period = get_current_period(current_hour)
 
     groups = {"morning": [], "day": [], "evening": []}
 
@@ -144,8 +150,8 @@ if __name__ == "__main__":
     assert grouped["groups"]["evening"] == []
     assert len(grouped["groups"]["morning"]) == 1
     assert group_by_time_of_day([], 12)["current_period"] == "day"
-    assert group_by_time_of_day([], 17)["current_period"] == "evening"
-    assert group_by_time_of_day([], 3)["current_period"] == "evening"
+    assert group_by_time_of_day([], 17)["current_period"] == "day"
+    assert group_by_time_of_day([], 18)["current_period"] == "evening"
 
     # Прогресс: skipped не увеличивает completed, total == 0 не падает
     sample_logs = [
