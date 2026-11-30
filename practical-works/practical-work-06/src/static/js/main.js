@@ -198,34 +198,37 @@
   const filterBar = $('[data-habit-filters]');
   if (filterBar) {
     const cards = $$('[data-habit-type]');
-    function applyFilter(value) {
-      const selected = ['all', 'useful', 'replacement'].includes(value) ? value : 'all';
-      const grid = $('.habits-grid');
-      const previousHeight = grid.getBoundingClientRect().height;
-      let count = 0;
-      cards.forEach(card => {
-        card.hidden = selected !== 'all' && card.dataset.habitType !== selected;
-        if (!card.hidden) count += 1;
+    const allCount = Number($('[data-filter="all"] span', filterBar)?.textContent || 0);
+    if (cards.length === allCount) {
+      function applyFilter(value) {
+        const selected = ['all', 'useful', 'replacement'].includes(value) ? value : 'all';
+        const grid = $('.habits-grid');
+        const previousHeight = grid.getBoundingClientRect().height;
+        let count = 0;
+        cards.forEach(card => {
+          card.hidden = selected !== 'all' && card.dataset.habitType !== selected;
+          if (!card.hidden) count += 1;
+        });
+        $$('[data-filter]', filterBar).forEach(link => {
+          const active = link.dataset.filter === selected;
+          link.classList.toggle('is-active', active);
+          if (active) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        });
+        $('[data-filter-empty]').hidden = count !== 0;
+        $('[data-filter-summary]').textContent = `Показано привычек: ${count}`;
+        motion?.resize(grid, previousHeight);
+        cards.filter(card => !card.hidden).forEach((card, index) => motion?.reveal(card, index * 30));
+      }
+      filterBar.addEventListener('click', event => {
+        const link = event.target.closest('[data-filter]');
+        if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        applyFilter(link.dataset.filter);
+        history.pushState({}, '', link.href);
       });
-      $$('[data-filter]', filterBar).forEach(link => {
-        const active = link.dataset.filter === selected;
-        link.classList.toggle('is-active', active);
-        if (active) link.setAttribute('aria-current', 'true');
-        else link.removeAttribute('aria-current');
-      });
-      $('[data-filter-empty]').hidden = count !== 0;
-      $('[data-filter-summary]').textContent = `Показано привычек: ${count}`;
-      motion?.resize(grid, previousHeight);
-      cards.filter(card => !card.hidden).forEach((card, index) => motion?.reveal(card, index * 30));
+      window.addEventListener('popstate', () => applyFilter(new URL(location.href).searchParams.get('type') || 'all'));
     }
-    filterBar.addEventListener('click', event => {
-      const link = event.target.closest('[data-filter]');
-      if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-      event.preventDefault();
-      applyFilter(link.dataset.filter);
-      history.pushState({}, '', link.href);
-    });
-    window.addEventListener('popstate', () => applyFilter(new URL(location.href).searchParams.get('type') || 'all'));
   }
 
   // 4. Нативные checkbox дней: отправляются с одинаковым name="days".
@@ -304,7 +307,7 @@
         else if (controls[0]?.type === 'radio') controls.forEach(input => { input.checked = input.value === value; });
         else if (controls[0]) controls[0].value = value;
       });
-      $('#replacement-plan').value = '';
+      $('#replacement-plan').value = template.fields.replacement_plan || '';
       $('[name="days"]', habitForm).dispatchEvent(new Event('change', { bubbles: true }));
       updateHabitPreview();
       choosingTemplate = false;
@@ -356,21 +359,25 @@
     const recommendation = $('[data-remove-day]');
     recommendation?.addEventListener('click', () => {
       const day = $(`[name="days"][value="${recommendation.dataset.removeDay}"]`, scheduleForm);
+      if (!day) return;
       if (day.checked && $$('[name="days"]:checked', scheduleForm).length === 1) {
         notify('Оставь хотя бы один рабочий день. Для полного отдыха можно включить паузу.');
         return;
       }
       day.checked = false;
       day.dispatchEvent(new Event('change', { bubbles: true }));
-      $('[data-recommendation-feedback]').hidden = false;
+      const feedback = $('[data-recommendation-feedback]');
+      if (feedback) feedback.hidden = false;
       recommendation.textContent = 'Применено';
       recommendation.disabled = true;
+      notify('День снят из расписания. Нажми «Сохранить», чтобы закрепить изменение.');
     });
     $$('[name="days"]', scheduleForm).forEach(input => input.addEventListener('change', () => {
       if (input.value === recommendation?.dataset.removeDay && input.checked) {
         recommendation.disabled = false;
         recommendation.textContent = 'Применить';
-        $('[data-recommendation-feedback]').hidden = true;
+        const feedback = $('[data-recommendation-feedback]');
+        if (feedback) feedback.hidden = true;
       }
     }));
   }
@@ -380,7 +387,8 @@
   heatCells.forEach((cell, index) => {
     cell.addEventListener('click', () => {
       heatCells.forEach(item => item.setAttribute('aria-pressed', String(item === cell)));
-      $('[data-heat-summary]').textContent = `${cell.dataset.heatDay} ноября: ${cell.dataset.heatLevel} из 4 привычек выполнено · демо`;
+      $('[data-heat-summary]').textContent =
+        cell.dataset.heatLabel || `${cell.dataset.heatDay} число: уровень активности ${cell.dataset.heatLevel}`;
     });
     cell.addEventListener('keydown', event => {
       const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
@@ -429,6 +437,145 @@
     button.setAttribute('aria-pressed', String(show));
     $('use', button).setAttribute('href', `#icon-${show ? 'eye-off' : 'eye'}`);
   }));
+
+  // 9. ИИ-генерация плана привычки (habit_form.html)
+  const aiGenerateBtn = $('[data-ai-generate-btn]');
+  if (aiGenerateBtn && habitForm) {
+    aiGenerateBtn.addEventListener('click', async () => {
+      const goalInput = $('#ai-goal-input');
+      const statusEl = $('[data-ai-plan-status]');
+      const promptText = goalInput?.value.trim() || '';
+      if (!promptText) {
+        if (statusEl) statusEl.textContent = 'Напиши пару слов о привычке, которую хочешь добавить.';
+        goalInput?.focus();
+        return;
+      }
+
+      const csrf = $('input[name="csrf_token"]', habitForm)?.value || '';
+      const originalHtml = aiGenerateBtn.innerHTML;
+      aiGenerateBtn.disabled = true;
+      aiGenerateBtn.textContent = 'Собираю план…';
+      if (statusEl) statusEl.textContent = 'Думаю над мягким планом…';
+
+      try {
+        const res = await fetch('/api/ai/generate-plan', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrf,
+          },
+          body: JSON.stringify({ prompt: promptText }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.plan) {
+          throw new Error(data.error || 'Не удалось собрать план. Попробуй ещё раз.');
+        }
+
+        const plan = data.plan;
+        ['name', 'type', 'trigger', 'action', 'period', 'goal', 'minimum', 'days', 'replacement_plan'].forEach(key => {
+          if (!(key in plan)) return;
+          const value = plan[key];
+          const controls = $$(`[name="${key}"]`, habitForm);
+          if (key === 'days' && Array.isArray(value)) {
+            controls.forEach(input => {
+              input.checked = value.includes(Number(input.value));
+            });
+          } else if (controls[0]?.type === 'radio') {
+            controls.forEach(input => {
+              input.checked = input.value === value;
+            });
+          } else if (controls[0]) {
+            controls[0].value = value ?? '';
+          }
+        });
+
+        $('[name="days"]', habitForm)?.dispatchEvent(new Event('change', { bubbles: true }));
+        updateHabitPreview();
+        if (statusEl) {
+          statusEl.textContent = data.source === 'ai'
+            ? 'План от ИИ подставлен в форму. Проверь поля и нажми «Сохранить привычку».'
+            : 'ИИ сейчас недоступен — подставлен базовый шаблон. Можно подправить детали под себя.';
+        }
+        notify('План подставлен в форму.');
+        $('#habit-name')?.focus({ preventScroll: true });
+      } catch (error) {
+        if (statusEl) {
+          statusEl.textContent = error.message || 'Не удалось подключиться к помощнику.';
+        }
+      } finally {
+        aiGenerateBtn.disabled = false;
+        aiGenerateBtn.innerHTML = originalHtml;
+      }
+    });
+  }
+
+  // 10. ИИ-разбор пропуска (support.html)
+  const aiAnalyzeBtn = $('[data-ai-analyze-btn]');
+  if (aiAnalyzeBtn) {
+    aiAnalyzeBtn.addEventListener('click', async () => {
+      const card = aiAnalyzeBtn.closest('.ai-support-card');
+      const panel = $('#miss-ai-response');
+      const titleEl = $('[data-ai-miss-title]');
+      const textEl = $('[data-ai-miss-text]');
+      const sourceEl = $('[data-ai-miss-source]');
+
+      const reason = $('[name="reason"]:checked')?.value || 'other';
+      const rawHabitId = card?.dataset.supportHabitId || '';
+      const habitId = rawHabitId ? Number(rawHabitId) : null;
+      const csrf = $('input[name="csrf_token"]')?.value || '';
+
+      const originalHtml = aiAnalyzeBtn.innerHTML;
+      aiAnalyzeBtn.disabled = true;
+      aiAnalyzeBtn.textContent = 'Анализирую…';
+
+      if (panel) {
+        aiAnalyzeBtn.setAttribute('aria-expanded', 'true');
+        if (panel.hidden) {
+          if (motion) motion.disclose(panel, true);
+          else panel.hidden = false;
+        }
+      }
+      if (textEl) textEl.textContent = 'Думаю над мягким решением…';
+      if (sourceEl) sourceEl.textContent = '';
+
+      try {
+        const res = await fetch('/api/ai/analyze-miss', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrf,
+          },
+          body: JSON.stringify({ reason, habit_id: habitId }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.advice) {
+          throw new Error(data.error || 'Не удалось получить совет. Попробуй ещё раз.');
+        }
+
+        if (titleEl) {
+          titleEl.textContent = data.source === 'ai'
+            ? 'Идея от ИИ-помощника'
+            : 'Подсказка по твоей ситуации';
+        }
+        if (textEl) textEl.textContent = data.advice;
+        if (sourceEl) {
+          sourceEl.textContent = data.source === 'ai'
+            ? 'Ответ подготовлен ИИ-помощником с учётом твоих привычек.'
+            : 'ИИ сейчас недоступен — показана бережная подсказка из каталога.';
+        }
+      } catch (error) {
+        if (textEl) {
+          textEl.textContent = error.message || 'Не удалось подключиться к помощнику. Попробуй чуть позже.';
+        }
+      } finally {
+        aiAnalyzeBtn.disabled = false;
+        aiAnalyzeBtn.innerHTML = originalHtml;
+      }
+    });
+  }
+
 
   $('[data-form-errors]')?.focus();
 })();

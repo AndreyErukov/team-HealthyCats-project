@@ -51,7 +51,7 @@
           </p>
         </div>
         <div class="profile">
-          <a href="{{ url_for('settings') }}" class="profile-link"><span class="avatar">Е</span><span><strong>{{ user.name }}</strong><small>Мой профиль</small></span></a>
+          <a href="{{ url_for('settings') }}" class="profile-link"><span class="avatar">{{ (user.name or '?')[:1]|upper }}</span><span><strong>{{ user.name }}</strong><small>Мой профиль</small></span></a>
           <form action="{{ url_for('logout') }}" method="post" class="profile-logout-form">
             {{ csrf_field() }}
             <button type="submit" class="icon-button profile-exit" aria-label="Выйти из аккаунта">{{ icon("log-out") }}</button>
