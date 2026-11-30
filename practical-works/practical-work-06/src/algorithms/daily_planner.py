@@ -1,118 +1,160 @@
-"""Модуль 2. algorithms/daily_planner.py — План на день, фокус и прогресс.
-
-Требования ТЗ: ФТ-2.1, ФТ-2.2, ФТ-2.3, ФТ-3.2.
-Экран: «Сегодня» (главная страница).
-
-Структура отметки выполнения (dict):
-    {"habit_id": int, "date": "ГГГГ-ММ-ДД", "completed": bool}
-"""
-
-from __future__ import annotations
+"""daily_planner: план на день, фокус и прогресс."""
 
 from datetime import date
 
-
-def get_today_plan(habits: list[dict], logs: list[dict], today: str | None = None) -> list[dict]:
-    """Строит план на сегодня из активных привычек.
-
-    Фокусные привычки (is_focus == True) идут первыми, затем остальные
-    по имени. К каждой привычке добавляются поля "done" (выполнена ли
-    сегодня) и "formula" (если не собрана — собирается из trigger/action).
-
-    Args:
-        habits: список привычек.
-        logs: список отметок выполнения.
-        today: дата "ГГГГ-ММ-ДД"; по умолчанию — сегодня.
-
-    Returns:
-        list[dict]: план на день.
-    """
-    from algorithms.habits_manager import build_trigger_formula
-
-    today = today or date.today().isoformat()
-    done_ids = {log["habit_id"] for log in logs
-                if log.get("date") == today and log.get("completed", True)}
-    active = [h for h in habits if h.get("is_active", True)]
-    active.sort(key=lambda h: (not h.get("is_focus", False), h.get("name", "").lower()))
-    plan = []
-    for habit in active:
-        item = dict(habit)
-        item["done"] = item["id"] in done_ids
-        if not item.get("formula"):
-            item["formula"] = build_trigger_formula(item.get("trigger", ""), item.get("action", ""))
-        plan.append(item)
-    return plan
+DONE_STATUSES = ("done", "minimum")
 
 
-def calculate_progress(plan: list[dict]) -> dict:
-    """Считает прогресс дня по плану.
+def _is_date_paused(day, pauses):
+    """True, если день попадает в активную паузу: start <= day < end."""
+    if pauses is None:
+        return False
+    for pause in pauses:
+        if not pause.get("is_active"):
+            continue
+        start_day = date.fromisoformat(pause["start_date"])
+        end_day = date.fromisoformat(pause["end_date"])
+        if start_day <= day < end_day:
+            return True
+    return False
 
-    Returns:
-        dict: {"total": int, "done": int, "percent": int,
-               "is_complete": bool}
-    """
-    total = len(plan)
-    done = sum(1 for item in plan if item.get("done"))
-    percent = round(done / total * 100) if total else 0
-    return {"total": total, "done": done, "percent": percent,
-            "is_complete": total > 0 and done == total}
+
+def get_today_habits(habits, today_date, pauses, global_work_days=None, include_paused=True):
+    """Возвращает активные привычки, запланированные на today_date."""
+    today = date.fromisoformat(today_date)
+    weekday = today.weekday()
+
+    # По умолчанию план виден и под баннером паузы
+    if not include_paused and _is_date_paused(today, pauses):
+        return []
+
+    # Если заданы общие рабочие дни, сегодняшний день должен в них входить
+    if global_work_days is not None and weekday not in global_work_days:
+        return []
+
+    today_habits = []
+    for habit in habits:
+        if not habit.get("is_active", True):
+            continue
+        if weekday in habit.get("days", []):
+            today_habits.append(habit)
+
+    return today_habits
 
 
-def select_focus_habit(plan: list[dict]) -> dict | None:
-    """Выбирает главную фокусную привычку дня.
-
-    Возвращает первую невыполненную фокусную привычку; если все фокусные
-    выполнены — первую фокусную; если фокусных нет — None.
-
-    Args:
-        plan: план на день из get_today_plan().
-
-    Returns:
-        dict | None: фокусная привычка или None.
-    """
-    focus = [item for item in plan if item.get("is_focus")]
-    if not focus:
+def get_daily_focus(today_habits):
+    """Возвращает привычку-фокус дня или None."""
+    if len(today_habits) == 0:
         return None
-    for item in focus:
-        if not item.get("done"):
-            return item
-    return focus[0]
+
+    for habit in today_habits:
+        if habit.get("is_focus"):
+            return habit
+
+    # Фокус никто не отметил — берём первую привычку
+    return today_habits[0]
 
 
-def format_plan_for_display(plan: list[dict], progress: dict) -> str:
-    """Формирует текстовое представление плана для экрана «Сегодня».
+def group_by_time_of_day(today_habits, current_hour, focus_habit=None):
+    """Раскладывает привычки по утру, дню и вечеру."""
+    if 5 <= current_hour < 12:
+        current_period = "morning"
+    elif 12 <= current_hour < 17:
+        current_period = "day"
+    else:
+        current_period = "evening"
 
-    Args:
-        plan: план на день.
-        progress: результат calculate_progress().
+    groups = {"morning": [], "day": [], "evening": []}
 
-    Returns:
-        str: многострочный текст плана.
-    """
-    lines = [f"План на сегодня: выполнено {progress['done']} из {progress['total']} "
-             f"({progress['percent']}%)", ""]
-    if not plan:
-        lines.append("Активных привычек пока нет. Создайте первую!")
-    for item in plan:
-        mark = "✓" if item.get("done") else "○"
-        focus = " ★ фокус" if item.get("is_focus") else ""
-        lines.append(f"{mark} {item.get('name', '')}{focus}")
-        if item.get("formula"):
-            lines.append(f"    {item['formula']}")
-    if progress.get("is_complete"):
-        lines.append("\nВсе привычки на сегодня выполнены. Отличная работа!")
-    return "\n".join(lines)
+    focus_id = None
+    if focus_habit is not None:
+        focus_id = focus_habit.get("id")
+
+    for habit in today_habits:
+        # Фокус дня не дублируем в общем списке
+        if focus_habit is not None and habit.get("id") == focus_id:
+            continue
+
+        period = habit.get("period")
+        # Неизвестный период кладём в "день"
+        if period not in groups:
+            period = "day"
+        groups[period].append(habit)
+
+    return {"current_period": current_period, "groups": groups}
+
+
+def get_daily_progress(today_habits, today_logs):
+    """Считает, сколько сегодняшних привычек выполнено."""
+    total = len(today_habits)
+
+    today_ids = set()
+    for habit in today_habits:
+        today_ids.add(habit.get("id"))
+
+    # Множество нужно, чтобы не посчитать одну привычку дважды
+    completed_ids = set()
+    for log in today_logs:
+        if log.get("status") in DONE_STATUSES and log.get("habit_id") in today_ids:
+            completed_ids.add(log.get("habit_id"))
+
+    completed = len(completed_ids)
+
+    # Защита от деления на ноль
+    if total == 0:
+        percent = 0
+    else:
+        percent = round(completed / total * 100)
+
+    return {
+        "completed": completed,
+        "total": total,
+        "percent": percent,
+        "label": f"{completed} из {total} выполнено",
+    }
 
 
 if __name__ == "__main__":
-    from algorithms.habits_manager import DEMO_HABITS
+    sample_habits = [
+        {"id": 1, "name": "Читать", "period": "evening", "days": [0, 1, 2, 3, 4],
+         "is_focus": True, "is_active": True},
+        {"id": 2, "name": "Вода", "period": "morning", "days": [0, 1, 2, 3, 4, 5, 6],
+         "is_focus": False, "is_active": True},
+        {"id": 3, "name": "Архив", "period": "day", "days": [0, 1, 2, 3, 4, 5, 6],
+         "is_focus": False, "is_active": False},
+    ]
+    sample_pauses = [{"start_date": "2026-11-09", "end_date": "2026-11-11", "is_active": True}]
 
-    today = date.today().isoformat()
-    logs = [{"habit_id": 1, "date": today, "completed": True}]
-    plan = get_today_plan(DEMO_HABITS, logs)
-    progress = calculate_progress(plan)
-    assert progress == {"total": 3, "done": 1, "percent": 33, "is_complete": False}
-    assert plan[0]["is_focus"] is True and plan[0]["done"] is True
-    assert select_focus_habit(plan) is None or select_focus_habit(plan)["id"] == 1
-    print(format_plan_for_display(plan, progress))
-    print("daily_planner: все проверки пройдены ✓")
+    # 9 ноября 2026 — понедельник, 7 ноября — суббота
+    monday_habits = get_today_habits(sample_habits, "2026-11-09", [])
+    assert len(monday_habits) == 2
+    assert len(get_today_habits(sample_habits, "2026-11-07", [])) == 1
+    assert get_today_habits(sample_habits, "2026-11-07", [], global_work_days=[0, 1, 2, 3, 4]) == []
+    assert len(get_today_habits(sample_habits, "2026-11-09", sample_pauses)) == 2
+    assert get_today_habits(sample_habits, "2026-11-09", sample_pauses, include_paused=False) == []
+
+    # Фокус
+    focus = get_daily_focus(monday_habits)
+    assert focus["id"] == 1
+    assert get_daily_focus([]) is None
+
+    # Группы: фокус не попадает в groups второй раз
+    grouped = group_by_time_of_day(monday_habits, 8, focus)
+    assert grouped["current_period"] == "morning"
+    assert grouped["groups"]["evening"] == []
+    assert len(grouped["groups"]["morning"]) == 1
+    assert group_by_time_of_day([], 12)["current_period"] == "day"
+    assert group_by_time_of_day([], 17)["current_period"] == "evening"
+    assert group_by_time_of_day([], 3)["current_period"] == "evening"
+
+    # Прогресс: skipped не увеличивает completed, total == 0 не падает
+    sample_logs = [
+        {"habit_id": 1, "log_date": "2026-11-09", "status": "done", "reason": None},
+        {"habit_id": 2, "log_date": "2026-11-09", "status": "skipped", "reason": "time"},
+    ]
+    progress = get_daily_progress(monday_habits, sample_logs)
+    assert progress["completed"] == 1 and progress["percent"] == 50
+    assert progress["label"] == "1 из 2 выполнено"
+    assert get_daily_progress([], [])["percent"] == 0
+
+    print("OK: daily_planner прошёл проверку!")
