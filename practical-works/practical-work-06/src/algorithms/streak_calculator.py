@@ -5,16 +5,23 @@ from datetime import date, timedelta
 DONE_STATUSES = ("done", "minimum")
 
 
+def _parse_date(value):
+    """Безопасно парсит дату YYYY-MM-DD или YYYY-MM-DD HH:MM:SS."""
+    if not value:
+        return None
+    return date.fromisoformat(str(value)[:10])
+
+
 def _is_date_paused(day, pauses):
     """True, если день попадает в активную паузу: start <= day < end."""
-    if pauses is None:
+    if not pauses:
         return False
     for pause in pauses:
         if not pause.get("is_active"):
             continue
-        start_day = date.fromisoformat(pause["start_date"])
-        end_day = date.fromisoformat(pause["end_date"])
-        if start_day <= day < end_day:
+        start_day = _parse_date(pause.get("start_date"))
+        end_day = _parse_date(pause.get("end_date"))
+        if start_day is not None and end_day is not None and start_day <= day < end_day:
             return True
     return False
 
@@ -23,10 +30,9 @@ def _collect_statuses(habit_id, logs):
     """Собирает словарь {дата: статус} для одной привычки."""
     statuses = {}
     for log in logs:
-        if log.get("habit_id") != habit_id:
+        if log.get("habit_id") != habit_id or not log.get("log_date"):
             continue
-        log_date = log["log_date"]
-        # Если за день уже есть выполнение, не затираем его
+        log_date = str(log["log_date"])[:10]
         if statuses.get(log_date) in DONE_STATUSES:
             continue
         statuses[log_date] = log.get("status")
@@ -35,17 +41,17 @@ def _collect_statuses(habit_id, logs):
 
 def _get_start_day(habit, statuses, today):
     """С какого дня считать: дата создания или самый ранний лог."""
-    created_at = habit.get("created_at")
-    if created_at is not None:
-        return date.fromisoformat(created_at)
+    created_day = _parse_date(habit.get("created_at"))
+    if created_day is not None:
+        return created_day
 
     start_day = today
     for log_date in statuses:
-        log_day = date.fromisoformat(log_date)
-        if log_day < start_day:
+        log_day = _parse_date(log_date)
+        if log_day is not None and log_day < start_day:
             start_day = log_day
     return start_day
-
+    
 
 def _classify_day(day, today, habit_days, statuses, pauses):
     """Возвращает вид дня: 'done', 'neutral' или 'miss'."""
@@ -105,22 +111,21 @@ def calculate_habit_streak(habit, logs, pauses, today_date):
 def calculate_clean_days(habit, logs, today_date):
     """Считает чистые дни после последнего срыва и лучший чистый интервал."""
     today = date.fromisoformat(today_date)
+    created_day = _parse_date(habit.get("created_at"))
 
-    # Собираем даты срывов этой привычки не позже сегодняшнего дня
-    relapse_days = []
+    relapse_set = set()
     for log in logs:
         if log.get("habit_id") != habit.get("id"):
             continue
         if log.get("status") != "relapse":
             continue
-        relapse_day = date.fromisoformat(log["log_date"])
-        if relapse_day <= today:
-            relapse_days.append(relapse_day)
-    relapse_days.sort()
-
-    created_day = None
-    if habit.get("created_at") is not None:
-        created_day = date.fromisoformat(habit["created_at"])
+        relapse_day = _parse_date(log.get("log_date"))
+        if relapse_day is None or relapse_day > today:
+            continue
+        if created_day is not None and relapse_day < created_day:
+            continue
+        relapse_set.add(relapse_day)
+    relapse_days = sorted(relapse_set)
 
     # Срывов не было — считаем от даты создания
     if len(relapse_days) == 0:
@@ -148,6 +153,82 @@ def calculate_clean_days(habit, logs, today_date):
             best_clean_streak = gap
 
     return {"clean_days": clean_days, "best_clean_streak": best_clean_streak}
+
+
+def calculate_overall_streak(habits, logs, pauses, today_date):
+    """Считает общую текущую и лучшую серию по всем активным привычкам."""
+    today = _parse_date(today_date)
+    active_habits = [h for h in habits if h.get("is_active", True)]
+    if not active_habits or today is None:
+        return {"current_streak": 0, "best_streak": 0}
+
+    active_ids = {h.get("id") for h in active_habits}
+
+    done_dates = set()
+    earliest_log = None
+    for log in logs:
+        if log.get("habit_id") not in active_ids:
+            continue
+        log_day = _parse_date(log.get("log_date"))
+        if log_day is None:
+            continue
+        if earliest_log is None or log_day < earliest_log:
+            earliest_log = log_day
+        if log.get("status") in DONE_STATUSES:
+            done_dates.add(log_day)
+
+    start_day = today
+    for habit in active_habits:
+        created_day = _parse_date(habit.get("created_at"))
+        if created_day is not None and created_day < start_day:
+            start_day = created_day
+    if earliest_log is not None and earliest_log < start_day:
+        start_day = earliest_log
+
+    def classify_overall_day(day):
+        if day in done_dates:
+            return "done"
+        if _is_date_paused(day, pauses):
+            return "neutral"
+
+        weekday = day.weekday()
+        has_scheduled = False
+        for habit in active_habits:
+            created_day = _parse_date(habit.get("created_at"))
+            if created_day is not None and created_day > day:
+                continue
+            if weekday in habit.get("days", []):
+                has_scheduled = True
+                break
+
+        if not has_scheduled or day == today:
+            return "neutral"
+        return "miss"
+
+    current_streak = 0
+    day = today
+    while day >= start_day:
+        kind = classify_overall_day(day)
+        if kind == "done":
+            current_streak += 1
+        elif kind == "miss":
+            break
+        day = day - timedelta(days=1)
+
+    best_streak = 0
+    running_streak = 0
+    day = start_day
+    while day <= today:
+        kind = classify_overall_day(day)
+        if kind == "done":
+            running_streak += 1
+            if running_streak > best_streak:
+                best_streak = running_streak
+        elif kind == "miss":
+            running_streak = 0
+        day = day + timedelta(days=1)
+
+    return {"current_streak": current_streak, "best_streak": best_streak}
 
 
 if __name__ == "__main__":
