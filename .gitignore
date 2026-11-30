@@ -1,7 +1,22 @@
-__pycache__/
-*.py[cod]
-*.db
+# Секреты и переменные окружения (НИКОГДА не коммитить)
+.env
+.env.*
+!.env.example
+*secret*
+
+# Виртуальные окружения и кэш Python
 .venv/
 venv/
-.env
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Локальная база данных и служебная папка Flask
+*.db
 instance/
+
+# Файлы редакторов и ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
