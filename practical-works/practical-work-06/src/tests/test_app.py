@@ -487,7 +487,9 @@ def test_csrf_rejects_missing_or_invalid_form_token_and_renders_russian_error(cl
     assert bad.status_code == 400
 
 
-def test_csrf_accepts_json_header_for_ai_route(client):
+def test_csrf_accepts_json_header_for_ai_route(client, monkeypatch):
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    monkeypatch.delenv("FALLBACK_LLM_API_KEY", raising=False)
     token = csrf_token(client)
     response = client.post(
         "/api/ai/analyze-miss",

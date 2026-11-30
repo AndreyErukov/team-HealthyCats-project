@@ -28,15 +28,27 @@
                                                     aria-expanded="false"
                                                     aria-controls="ai-plan">{{ icon("sparkles") }} Сгенерировать план с ИИ</button>
       </div>
-      <div class="ai-placeholder" id="ai-plan" hidden>
-        <span class="demo-label">Помощник временно недоступен</span>
+      <div class="ai-placeholder" id="ai-plan" hidden data-ai-plan-box>
         <h3>Составим план вместе</h3>
-        <p>Внешний ИИ-провайдер пока не настроен. Выбери шаблон или заполни форму самостоятельно.</p>
+        <p>Опиши идею своими словами — помощник заполнит поля формы, а ты сможешь всё поправить.</p>
+        <div class="form-field">
+          <label class="field-label" for="ai-goal-input">Какую привычку хочешь добавить?</label>
+          <textarea id="ai-goal-input"
+                    rows="2"
+                    maxlength="300"
+                    placeholder="Например: хочу читать по вечерам перед сном или меньше сидеть в телефоне"></textarea>
+        </div>
+        <div class="form-submit-row">
+          <button type="button" class="button button-primary" data-ai-generate-btn>
+            {{ icon("sparkles") }} Собрать план
+          </button>
+        </div>
+        <p class="field-hint" data-ai-plan-status aria-live="polite"></p>
       </div>
       <div class="inline-notice limit-warning"
-           id="habit-limit-warning"
-           {% if not limit_warning %}hidden{% endif %}
-           role="status">{{ icon("info") }}<p>У тебя уже пять или больше привычек. Возможно, будет комфортнее сначала настроить существующие планы.</p></div>
+          id="habit-limit-warning"
+          {% if not limit_warning %}hidden{% endif %}
+          role="status">{{ icon("info") }}<p>{{ limit_message or 'У тебя уже пять или больше привычек. Возможно, будет комфортнее сначала настроить существующие планы.' }}</p></div>
       <form class="card habit-form"
             id="habit-form"
             action="{{ url_for('save_habit') }}"
@@ -161,11 +173,11 @@
               data-close-dialog
               aria-label="Закрыть шаблоны">{{ icon("x") }}</button>
     </div>
-    <p class="dialog-intro">Три простых шаблона. Любую деталь можно изменить под себя.</p>
+    <p class="dialog-intro">Выбери готовый шаблон. Любую деталь можно изменить под себя.</p>
     <div class="template-list">{% for template in templates %}<button type="button"
                                                                       class="template-option"
                                                                       data-template-id="{{ template.id }}"><span class="icon-tile sage-tile">{{ icon(template.icon) }}</span><span><strong>{{ template.title }}</strong><small>{{ template.description }}</small></span>{{ icon("arrow-right") }}</button>{% endfor %}</div>
-    <p class="dialog-footnote">Демонстрационный каталог · 3 шаблона</p>
+    <p class="dialog-footnote">Каталог шаблонов · {{ templates|length }}</p>
   </dialog>
   <script type="application/json" id="habit-templates">{{ templates|tojson }}</script>
 {% endblock %}

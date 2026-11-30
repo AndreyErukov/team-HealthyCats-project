@@ -48,14 +48,29 @@
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  {% if schedule.reminders %}checked{% endif %}><span></span></label></div><p class="field-hint">Настройка сохраняется в профиле. Доставка уведомлений пока не настроена.</p></section>
     </div>
     {% if recommendation %}
-    <section class="card schedule-recommendation" data-schedule-recommendation>
-      <span class="icon-tile lavender-tile">{{ icon("sparkles") }}</span>
-      <div>
-        <h2>{{ recommendation.title }}</h2>
-        <p>{{ recommendation.text }}</p>
-      </div>
-      <button class="button button-outline" type="button" data-remove-day="{{ recommendation.day }}">Применить {{ icon("check") }}</button>
-    </section>
+      <section class="card schedule-recommendation" data-schedule-recommendation>
+        <span class="icon-tile lavender-tile">{{ icon("sparkles") }}</span>
+        <div>
+          <h2>{{ recommendation.title }}</h2>
+          <p>
+            {% if recommendation.habit_name %}<strong>{{ recommendation.habit_name }}:</strong> {% endif %}
+            {{ recommendation.reason or recommendation.text or recommendation.message }}
+          </p>
+        </div>
+        {% if recommendation.type == 'remove_weekday' and recommendation.remove_day is not none %}
+          <button class="button button-outline"
+                  type="button"
+                  data-remove-day="{{ recommendation.remove_day }}">Применить {{ icon("check") }}</button>
+        {% elif recommendation.type == 'suggest_pause' %}
+          <button class="button button-outline"
+                  type="submit"
+                  name="intent"
+                  value="pause">Включить паузу {{ icon("pause") }}</button>
+        {% elif recommendation.type == 'lower_regular_step' and recommendation.habit_id %}
+          <a class="button button-outline"
+            href="{{ url_for('edit_habit', habit_id=recommendation.habit_id) }}">Упростить шаг {{ icon("arrow-right") }}</a>
+        {% endif %}
+      </section>
     {% endif %}
     <div class="schedule-save-panel">
       <div>

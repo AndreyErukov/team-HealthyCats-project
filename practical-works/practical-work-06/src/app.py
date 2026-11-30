@@ -1,10 +1,4 @@
-"""Рабочее Flask-приложение «бережно» на SQLite.
-
-Расчётные алгоритмы Ангелины временно изолированы в функциях _stub_*.
-После слияния feature/algorithms эти функции и TODO(ALGORITHMS) заменяются
-реальными импортами без изменения маршрутов и контрактов шаблонов.
-"""
-import calendar
+"""Рабочее Flask-приложение «бережно» на SQLite."""
 import hmac
 import json
 import os
@@ -19,7 +13,15 @@ from flask import (
 )
 
 import database
-from algorithms import pause_manager
+from algorithms import (
+    daily_planner,
+    habits_manager,
+    miss_support,
+    pause_manager,
+    schedule_adapter,
+    statistics_heatmap,
+    streak_calculator,
+)
 from auth import init_auth, login_required
 from ai_client import init_ai_routes
 from constants import DAYS, PERIODS
@@ -68,80 +70,141 @@ def current_date():
 
 
 # =====================================================================
-# TODO(ALGORITHMS): временные заглушки до мержа feature/algorithms
+# Адаптеры алгоритмов (стыковка database.py, pause_manager и algorithms/*)
 # =====================================================================
-def _stub_current_period(hour: int) -> str:
-    if hour < 12:
-        return "morning"
-    return "day" if hour < 18 else "evening"
-
-
-def _stub_daily_plan(habits, today_logs, work_days, today_date):
-    weekday = today_date.weekday()
-    log_by_habit = {row["habit_id"]: row for row in today_logs}
-    tasks = []
+def _with_effective_days(habits, work_days):
+    """Возвращает копии привычек с днями, пересечёнными с рабочими днями."""
+    result = []
     for habit in habits:
-        effective_days = pause_manager.get_effective_days(
-            habit["days"], work_days
-        )
-        if weekday not in effective_days:
-            continue
         item = dict(habit)
-        log = log_by_habit.get(habit["id"])
-        item["status"] = log["status"] if log else "pending"
-        item["streak"] = 0  # TODO(ALGORITHMS): streak_calculator
-        tasks.append(item)
+        item["days"] = pause_manager.get_effective_days(
+            habit.get("days", []), work_days
+        )
+        result.append(item)
+    return result
 
-    focus = next(
-        (task for task in tasks if task.get("is_focus")),
-        tasks[0] if tasks else None
+
+def _attach_habit_streaks(habits, all_logs, pauses, today_str):
+    """Дописывает в копии привычек реальные streak и clean_days."""
+    enriched = []
+    for habit in habits:
+        item = dict(habit)
+        if item.get("type") == "replacement":
+            clean = streak_calculator.calculate_clean_days(
+                item, all_logs, today_str
+            )
+            item["clean_days"] = clean.get("clean_days", 0)
+            st = streak_calculator.calculate_habit_streak(
+                item, all_logs, pauses, today_str
+            )
+            item["streak"] = st.get("current_streak", 0)
+        else:
+            st = streak_calculator.calculate_habit_streak(
+                item, all_logs, pauses, today_str
+            )
+            item["streak"] = st.get("current_streak", 0)
+            item["clean_days"] = 0
+        enriched.append(item)
+    return enriched
+
+
+def _build_daily_plan(
+    effective_habits, all_logs, today_logs, pauses, today_str, current_hour
+):
+    """Собирает план на сегодня через daily_planner и streak_calculator."""
+    today_habits = daily_planner.get_today_habits(
+        effective_habits, today_str, pauses
     )
-    done_count = sum(
-        1 for task in tasks if task["status"] in ("done", "minimum")
+    log_by_habit = {row["habit_id"]: row for row in today_logs}
+
+    tasks = _attach_habit_streaks(today_habits, all_logs, pauses, today_str)
+    for task in tasks:
+        log = log_by_habit.get(task["id"])
+        task["status"] = log["status"] if log else "pending"
+
+    if hasattr(daily_planner, "get_daily_focus"):
+        focus = daily_planner.get_daily_focus(tasks)
+    elif hasattr(daily_planner, "select_focus_habit"):
+        focus = daily_planner.select_focus_habit(tasks)
+    else:
+        focus = next(
+            (task for task in tasks if task.get("is_focus")),
+            tasks[0] if tasks else None,
+        )
+
+    grouped = daily_planner.group_by_time_of_day(
+        tasks, current_hour, focus_habit=focus
     )
-    groups = [
-        {
-            **period,
-            "tasks": [
-                task for task in tasks
-                if task["period"] == period["id"]
-                and (not focus or task["id"] != focus["id"])
-            ],
-        }
-        for period in PERIODS
-    ]
+    raw_groups = grouped.get("groups", {})
+    if isinstance(raw_groups, dict):
+        groups = [
+            {**period, "tasks": raw_groups.get(period["id"], [])}
+            for period in PERIODS
+        ]
+    else:
+        groups = raw_groups
+
+    if hasattr(daily_planner, "get_daily_progress"):
+        progress = daily_planner.get_daily_progress(tasks, today_logs)
+    elif hasattr(daily_planner, "calculate_daily_progress"):
+        progress = daily_planner.calculate_daily_progress(tasks, today_logs)
+    else:
+        done_count = sum(
+            1 for task in tasks if task["status"] in ("done", "minimum")
+        )
+        progress = {"completed": done_count, "total": len(tasks)}
+
     return {
         "tasks": tasks,
         "focus": focus,
         "groups": groups,
-        "completed": done_count,
-        "total": len(tasks),
+        "completed": progress.get("completed", 0),
+        "total": progress.get("total", len(tasks)),
+        "current_period": grouped.get(
+            "current_period", daily_planner.get_current_period(current_hour)
+        ),
     }
 
 
-def _stub_weekly_stats(logs):
-    done = sum(1 for row in logs if row["status"] == "done")
-    minimum = sum(1 for row in logs if row["status"] == "minimum")
-    completed = done + minimum
+def _build_stats(effective_habits, all_logs, pauses, today_value):
+    """Считает общую серию и статистику за последние 7 дней."""
+    today_str = today_value.isoformat()
+    week_start_str = (today_value - timedelta(days=6)).isoformat()
+
+    overall = streak_calculator.calculate_overall_streak(
+        effective_habits, all_logs, pauses, today_str
+    )
+    weekly = statistics_heatmap.get_weekly_stats(
+        effective_habits, all_logs, pauses, week_start_str
+    )
     return {
-        "streak": 0,       # TODO(ALGORITHMS): streak_calculator
-        "longest": 0,      # TODO(ALGORITHMS): streak_calculator
-        "completed": completed,
-        "planned": max(completed, 1),
-        "minimums": minimum,
+        "streak": overall.get("current_streak", 0),
+        "longest": overall.get(
+            "best_streak", overall.get("longest_streak", 0)
+        ),
+        "completed": weekly.get("completed", 0),
+        "planned": weekly.get("planned", 0),
+        "minimums": weekly.get("minimums", 0),
+        "completion_rate": weekly.get("completion_rate", 0),
     }
 
 
-def _stub_heatmap(today):
-    """Пустая календарная матрица; расчёт уровней подключит Ангелина."""
-    weeks = calendar.monthcalendar(today.year, today.month)
-    return [
-        [
-            {"day": day or None, "level": 0}
-            for day in week
-        ]
-        for week in weeks
+def _find_schedule_recommendation(effective_habits, all_logs, pauses, today_str):
+    """Подбирает первую актуальную рекомендацию по нагрузке (ФТ-3.4)."""
+    active_habits = [
+        habit for habit in effective_habits if habit.get("is_active", True)
     ]
+    for habit in sorted(active_habits, key=lambda h: not h.get("is_focus")):
+        analysis = schedule_adapter.analyze_habit_load(
+            habit, all_logs, today_date=today_str, pauses=pauses
+        )
+        if analysis.get("needs_adaptation") and analysis.get("recommendation"):
+            return {
+                **analysis["recommendation"],
+                "habit_id": habit["id"],
+                "habit_name": habit["name"],
+            }
+    return None
 
 
 def _date_label(value):
@@ -154,13 +217,21 @@ def _date_label(value):
 def _render_habit_form(form, errors=None, status=200):
     habits = database.get_user_habits(g.user["id"])
     templates = load_json_data("templates.json", [])
+    limit_info = habits_manager.check_habit_limit(habits)
+    reached_limit = bool(
+        limit_info.get("warning")
+        or limit_info.get("exceeded")
+        or (limit_info.get("allowed") is False)
+    )
+    limit_warning = reached_limit and not form.get("id")
     return render_template(
         "habit_form.html",
         active="habits",
         form=form,
         errors=errors or [],
         templates=templates,
-        limit_warning=len(habits) >= 5 and not form.get("id"),
+        limit_warning=limit_warning,
+        limit_message=limit_info.get("message", "") if limit_warning else "",
     ), status
 
 
@@ -277,18 +348,24 @@ def create_app(test_config=None):
     @app.get("/today")
     @login_required
     def today():
-        today_value = current_date()
+        now = current_time()
+        today_value = now.date()
         today_str = today_value.isoformat()
         user_id = g.user["id"]
 
         habits = database.get_user_habits(user_id)
-        today_logs = database.get_user_logs(user_id, today_str, today_str)
+        all_logs = database.get_user_logs(user_id)
+        today_logs = [
+            row for row in all_logs
+            if str(row.get("log_date") or "")[:10] == today_str
+        ]
         pauses = database.get_user_pauses(user_id)
         settings = database.get_user_schedule(user_id)
         paused = pause_manager.is_date_paused(today_str, pauses)
+        effective_habits = _with_effective_days(habits, settings["work_days"])
 
-        plan = _stub_daily_plan(
-            habits, today_logs, settings["work_days"], today_value
+        plan = _build_daily_plan(
+            effective_habits, all_logs, today_logs, pauses, today_str, now.hour
         )
         logs = {row["habit_id"]: row["status"] for row in today_logs}
 
@@ -300,17 +377,15 @@ def create_app(test_config=None):
             soft_habit_id = None
             session.pop("soft_habit_id", None)
 
-        stats = _stub_weekly_stats(
-            database.get_user_logs(
-                user_id, (today_value - timedelta(days=6)).isoformat(), today_str
-            )
-        )
+        stats = _build_stats(effective_habits, all_logs, pauses, today_value)
+
         tips = load_json_data("daily_tips.json", [])
-        tip = tips[0] if tips else {
+        tip = miss_support.get_daily_tip(tips, today_str) if tips else {
             "title": "Начни с малого",
             "text": "Небольшие действия легче повторять регулярно.",
             "footnote": "Меньше давления, больше заботы",
         }
+        period_now = plan["current_period"]
 
         return render_template(
             "today.html",
@@ -325,36 +400,56 @@ def create_app(test_config=None):
             paused=paused,
             soft_habit_id=soft_habit_id,
             tip=tip,
-            current_period=_stub_current_period(current_time().hour),
+            current_period=period_now,
             greeting={
                 "morning": "Доброе утро",
                 "day": "Добрый день",
                 "evening": "Добрый вечер",
-            }[_stub_current_period(current_time().hour)],
+            }.get(period_now, "Добрый день"),
         )
 
     @app.get("/habits")
     @login_required
     def habits():
-        selected = request.args.get("type", "all")
-        if selected not in ("all", "useful", "replacement"):
-            selected = "all"
-        items = database.get_user_habits(g.user["id"])
-        # TODO(ALGORITHMS): habits_manager.filter_and_sort_habits.
-        items.sort(key=lambda item: not item["is_focus"])
-        for item in items:
-            item["streak"] = 0
-            item["clean_days"] = 0
-        counts = {
-            "all": len(items),
-            "useful": sum(item["type"] == "useful" for item in items),
-            "replacement": sum(item["type"] == "replacement" for item in items),
+        user_id = g.user["id"]
+        today_str = current_date().isoformat()
+        selected_arg = request.args.get("type", "all")
+
+        raw_habits = database.get_user_habits(user_id)
+        all_logs = database.get_user_logs(user_id)
+        pauses = database.get_user_pauses(user_id)
+        settings = database.get_user_schedule(user_id)
+
+        filtered = habits_manager.filter_and_sort_habits(
+            raw_habits, selected_arg
+        )
+        visible_habits = filtered["habits"]
+
+        # Считаем серии с учётом рабочих дней, но в карточке сохраняем личные days привычки
+        effective_by_id = {
+            item["id"]: item
+            for item in _with_effective_days(visible_habits, settings["work_days"])
         }
-        if selected != "all":
-            items = [item for item in items if item["type"] == selected]
+        enriched_effective = {
+            item["id"]: item
+            for item in _attach_habit_streaks(
+                list(effective_by_id.values()), all_logs, pauses, today_str
+            )
+        }
+        items = []
+        for habit in visible_habits:
+            card = dict(habit)
+            calc = enriched_effective.get(habit["id"], {})
+            card["streak"] = calc.get("streak", 0)
+            card["clean_days"] = calc.get("clean_days", 0)
+            items.append(card)
+
         return render_template(
-            "habits.html", active="habits",
-            habits=items, selected=selected, counts=counts
+            "habits.html",
+            active="habits",
+            habits=items,
+            selected=filtered["selected"],
+            counts=filtered["counts"],
         )
 
     @app.get("/habits/new")
@@ -396,7 +491,9 @@ def create_app(test_config=None):
             value = request.form.get(key, "").strip()
             form[key] = value
             if len(value) > limit:
-                errors.append(f"Поле «{labels[key]}» должно быть не длиннее {limit} символов.")
+                errors.append(
+                    f"Поле «{labels[key]}» должно быть не длиннее {limit} символов."
+                )
 
         for key in ("name", "trigger", "action", "goal", "minimum"):
             if not form[key]:
@@ -420,15 +517,24 @@ def create_app(test_config=None):
             errors.append("Выбери хотя бы один корректный день недели.")
 
         form["is_focus"] = request.form.get("is_focus") == "on"
+        existing = None
         raw_id = request.form.get("id", "").strip()
         if raw_id:
             try:
                 habit_id = int(raw_id)
             except ValueError:
                 abort(400, description="Некорректный идентификатор привычки.")
-            if database.get_habit_by_id(habit_id, g.user["id"]) is None:
+            existing = database.get_habit_by_id(habit_id, g.user["id"])
+            if existing is None:
                 abort(404)
             form["id"] = habit_id
+
+        if existing:
+            form["icon"] = existing["icon"]
+            form["color"] = existing["color"]
+        else:
+            form["icon"] = "sprout" if form["type"] == "replacement" else "leaf"
+            form["color"] = "rose" if form["type"] == "replacement" else "sage"
 
         if errors:
             return _render_habit_form(form, errors, 400)
@@ -438,7 +544,8 @@ def create_app(test_config=None):
             abort(404)
 
         flash(
-            "Привычка обновлена." if form.get("id") else "Новая привычка добавлена. Начни с малого!",
+            "Привычка обновлена." if form.get("id")
+            else "Новая привычка добавлена. Начни с малого!",
             "success"
         )
         return redirect(url_for("habits"), code=303)
@@ -458,7 +565,7 @@ def create_app(test_config=None):
         today_value = current_date()
         today_str = today_value.isoformat()
         pauses = database.get_user_pauses(user_id)
-        if status != "reset" and pause_manager.is_date_paused(today_str, pauses):
+        if pause_manager.is_date_paused(today_str, pauses):
             flash("Сейчас действует пауза. Отметки временно недоступны.", "info")
             return redirect(url_for("today"), code=303)
 
@@ -494,27 +601,45 @@ def create_app(test_config=None):
     @login_required
     def schedule():
         user_id = g.user["id"]
-        today_str = current_date().isoformat()
+        today_value = current_date()
+        today_str = today_value.isoformat()
+        tomorrow_str = (today_value + timedelta(days=1)).isoformat()
+
         settings = database.get_user_schedule(user_id)
         pauses = database.get_user_pauses(user_id)
+        habits = database.get_user_habits(user_id)
+        all_logs = database.get_user_logs(user_id)
+
         visible = pause_manager.get_visible_pause(pauses, today_str)
         active_now = bool(
             visible
             and visible["start_date"] <= today_str < visible["end_date"]
         )
         planned = bool(visible and visible["start_date"] > today_str)
+        is_today_only = bool(
+            visible
+            and visible["start_date"] == today_str
+            and visible["end_date"] == tomorrow_str
+        )
         schedule_data = {
             **settings,
             "days": settings["work_days"],
             "pause_active": active_now,
             "pause_planned": planned,
-            "duration": "dates" if visible and visible["start_date"] != today_str else "today",
+            "duration": "today" if (not visible or is_today_only) else "dates",
             "start": visible["start_date"] if visible else "",
             "end": visible["end_date"] if visible else "",
         }
+        effective_habits = _with_effective_days(habits, settings["work_days"])
+        recommendation = _find_schedule_recommendation(
+            effective_habits, all_logs, pauses, today_str
+        )
         return render_template(
-            "schedule.html", active="habits",
-            schedule=schedule_data, errors=[], recommendation=None
+            "schedule.html",
+            active="habits",
+            schedule=schedule_data,
+            errors=[],
+            recommendation=recommendation,
         )
 
     @app.post("/schedule/save")
@@ -526,21 +651,38 @@ def create_app(test_config=None):
         if intent not in ("save", "pause", "resume"):
             abort(400, description="Неизвестное действие с расписанием.")
 
+        if intent == "resume":
+            database.deactivate_pauses(user_id, today_str)
+            flash("Пауза завершена. Возвращайся в комфортном темпе.", "success")
+            return redirect(url_for("schedule"), code=303)
+
         raw_days = request.form.getlist("days")
         try:
             work_days = sorted({int(value) for value in raw_days})
         except (TypeError, ValueError):
             work_days = []
-        if not work_days or any(day not in range(7) for day in work_days):
-            abort(400, description="Выбери хотя бы один рабочий день.")
-
         reminders = request.form.get("reminders") == "on"
 
-        if intent == "resume":
-            database.save_user_schedule(user_id, work_days, reminders)
-            database.deactivate_pauses(user_id, today_str)
-            flash("Пауза завершена. Возвращайся в комфортном темпе.", "success")
-            return redirect(url_for("schedule"), code=303)
+        if not work_days or any(day not in range(7) for day in work_days):
+            schedule_data = {
+                "work_days": [],
+                "days": [],
+                "reminders": reminders,
+                "pause_active": False,
+                "pause_planned": False,
+                "duration": request.form.get("duration", "today"),
+                "start": request.form.get("start", ""),
+                "end": request.form.get("end", ""),
+            }
+            return render_template(
+                "schedule.html",
+                active="habits",
+                schedule=schedule_data,
+                errors=[
+                    "Оставь хотя бы один рабочий день. Для полного отдыха включи паузу."
+                ],
+                recommendation=None,
+            ), 400
 
         if intent == "pause":
             result = pause_manager.build_pause_range(
@@ -552,23 +694,30 @@ def create_app(test_config=None):
             if not result["is_valid"]:
                 settings = database.get_user_schedule(user_id)
                 schedule_data = {
-                    **settings, "days": settings["work_days"],
-                    "pause_active": False, "pause_planned": False,
+                    **settings,
+                    "days": settings["work_days"],
+                    "pause_active": False,
+                    "pause_planned": False,
                     "duration": request.form.get("duration", "today"),
                     "start": request.form.get("start", ""),
                     "end": request.form.get("end", ""),
                 }
                 return render_template(
-                    "schedule.html", active="habits",
-                    schedule=schedule_data, errors=[result["error"]],
-                    recommendation=None
+                    "schedule.html",
+                    active="habits",
+                    schedule=schedule_data,
+                    errors=[result["error"]],
+                    recommendation=None,
                 ), 400
 
             database.save_user_schedule(user_id, work_days, reminders)
             database.create_pause(
                 user_id, result["start_date"], result["end_date"], today_str
             )
-            flash("Пауза сохранена. История предыдущих дней остаётся на месте.", "success")
+            flash(
+                "Пауза сохранена. История предыдущих дней остаётся на месте.",
+                "success",
+            )
         else:
             database.save_user_schedule(user_id, work_days, reminders)
             flash("Расписание сохранено.", "success")
@@ -583,22 +732,31 @@ def create_app(test_config=None):
         today_str = current_date().isoformat()
         today_logs = database.get_user_logs(user_id, today_str, today_str)
         selected = next(
-            (row.get("reason") for row in today_logs if row["status"] == "skipped" and row.get("reason")),
-            None
+            (
+                row.get("reason")
+                for row in today_logs
+                if row["status"] == "skipped" and row.get("reason")
+            ),
+            None,
         )
         habits = database.get_user_habits(user_id)
         focus = next(
             (habit for habit in habits if habit.get("is_focus")),
-            habits[0] if habits else None
+            habits[0] if habits else None,
         )
+        soft_step = miss_support.get_soft_next_step(focus) if focus else None
         selected_detail = next(
             (item for item in reasons if item["id"] == selected),
-            next((item for item in reasons if item["id"] == "other"), None)
+            next((item for item in reasons if item["id"] == "other"), None),
         )
         return render_template(
-            "support.html", active="support",
-            reasons=reasons, selected_reason=selected,
-            selected_advice=selected_detail, focus=focus
+            "support.html",
+            active="support",
+            reasons=reasons,
+            selected_reason=selected,
+            selected_advice=selected_detail,
+            focus=focus,
+            soft_step=soft_step,
         )
 
     @app.post("/support/<action>")
@@ -615,14 +773,34 @@ def create_app(test_config=None):
         habits = database.get_user_habits(user_id)
         focus = next(
             (habit for habit in habits if habit.get("is_focus")),
-            habits[0] if habits else None
+            habits[0] if habits else None,
         )
         if focus is None:
-            flash("Сначала добавь привычку — тогда мы подберём мягкий шаг.", "info")
+            flash(
+                "Сначала добавь привычку — тогда мы подберём мягкий шаг.",
+                "info",
+            )
             return redirect(url_for("habits"), code=303)
 
         today_str = current_date().isoformat()
+        checked = miss_support.record_miss_reason(
+            focus["id"], today_str, reason
+        )
+        if isinstance(checked, dict) and checked.get("is_valid") is False:
+            abort(400, description="Не удалось сохранить причину пропуска.")
+
+        today_logs = database.get_user_logs(user_id, today_str, today_str)
+        focus_log = next(
+            (row for row in today_logs if row["habit_id"] == focus["id"]),
+            None,
+        )
+        if focus_log and focus_log["status"] in ("done", "minimum"):
+            flash("Фокус дня уже выполнен — сегодня всё получилось.", "info")
+            return redirect(url_for("today"), code=303)
+
         if action == "step":
+            if focus_log and focus_log["status"] == "skipped":
+                database.delete_habit_log(user_id, focus["id"], today_str)
             session["soft_habit_id"] = focus["id"]
             session["soft_habit_date"] = today_str
             flash("Мягкий шаг выбран. Отметь его после выполнения.", "success")
@@ -634,7 +812,9 @@ def create_app(test_config=None):
                 abort(404)
             session.pop("soft_habit_id", None)
             session.pop("soft_habit_date", None)
-            flash("Сегодня можно выдохнуть. Пропуск сохранён без штрафов.", "info")
+            flash(
+                "Сегодня можно выдохнуть. Пропуск сохранён без штрафов.", "info"
+            )
         return redirect(url_for("today"), code=303)
 
     @app.get("/statistics")
@@ -642,22 +822,25 @@ def create_app(test_config=None):
     def statistics():
         user_id = g.user["id"]
         today_value = current_date()
-        week_start = today_value - timedelta(days=6)
         habits = database.get_user_habits(user_id)
-        logs = database.get_user_logs(
-            user_id, week_start.isoformat(), today_value.isoformat()
-        )
+        all_logs = database.get_user_logs(user_id)
         pauses = database.get_user_pauses(user_id)
-        stats = _stub_weekly_stats(logs)
+        settings = database.get_user_schedule(user_id)
+
+        effective_habits = _with_effective_days(habits, settings["work_days"])
+        stats = _build_stats(effective_habits, all_logs, pauses, today_value)
         year, month = today_value.year, today_value.month
+        heatmap = statistics_heatmap.build_heatmap_matrix(
+            year, month, effective_habits, all_logs, pauses
+        )
         return render_template(
             "statistics.html",
             active="statistics",
             stats=stats,
             habits=habits,
-            logs=logs,
+            logs=all_logs,
             pauses=pauses,
-            heatmap=_stub_heatmap(today_value),
+            heatmap=heatmap,
             days=DAYS,
             month_name=MONTH_NAMES[month - 1].capitalize(),
             month_year=year,
@@ -667,9 +850,10 @@ def create_app(test_config=None):
     @login_required
     def settings():
         return render_template(
-            "settings.html", active="settings",
+            "settings.html",
+            active="settings",
             habit_count=len(database.get_user_habits(g.user["id"])),
-            demo_mode=False
+            demo_mode=False,
         )
 
     def render_error(error, code, message=None):
@@ -679,8 +863,6 @@ def create_app(test_config=None):
             405: "Это действие недоступно для выбранного адреса.",
             500: "Что-то пошло не так на нашей стороне. Попробуй ещё раз позже.",
         }
-        # Werkzeug's default 405 description is English; always show our
-        # localized message unless the route supplied its own explanation.
         if message:
             description = message
         elif code == 405:
@@ -707,11 +889,15 @@ def create_app(test_config=None):
 
     @app.errorhandler(500)
     def internal_error(error):
-        return render_error(error, 500, "Что-то пошло не так на нашей стороне. Попробуй ещё раз позже.")
+        return render_error(
+            error, 500, "Что-то пошло не так на нашей стороне. Попробуй ещё раз позже."
+        )
 
     @app.errorhandler(413)
     def request_too_large(error):
-        return render_error(error, 400, "Форма слишком большая. Уменьши объём данных и попробуй ещё раз.")
+        return render_error(
+            error, 413, "Форма слишком большая. Уменьши объём данных и попробуй ещё раз."
+        )
 
     return app
 

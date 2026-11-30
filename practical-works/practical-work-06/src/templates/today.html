@@ -24,8 +24,8 @@
           <div class="focus-decoration">{% include "partials/plant.html" %}</div>
           <div class="focus-copy">
             <p class="eyebrow focus-label">{{ icon("sparkles") }} Фокус дня <span class="focus-label-line"></span></p>
-            <h2>{% if soft_habit_id == focus.id %}{{ focus.minimum_task }}{% else %}{{ focus.task }}{% endif %}</h2>
-            <p class="focus-meta">{{ icon("clock-3") }} {% if soft_habit_id == focus.id %}Мягкий шаг на сегодня{% else %}После {{ focus.trigger }} <span>·</span> {{ focus.duration }}{% endif %}</p>
+            <h2>{% if soft_habit_id == focus.id %}{{ focus.minimum_task or focus.minimum }}{% else %}{{ focus.task or focus.name }}{% endif %}</h2>
+            <p class="focus-meta">{{ icon("clock-3") }} {% if soft_habit_id == focus.id %}Мягкий шаг на сегодня{% else %}После {{ focus.trigger }}{% if focus.duration or focus.goal %} <span>·</span> {{ focus.duration or focus.goal }}{% endif %}{% endif %}</p>
           </div>
           <div class="focus-bottom">
             <span class="focus-caption">Одна важная вещь. Без лишней спешки.</span>

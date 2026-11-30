@@ -27,8 +27,8 @@
       <p class="section-description">Сегодня можно выбрать минимум вместо полной цели.</p>
       <div class="soft-step">
         <span class="icon-tile sage-tile">{{ icon(focus.icon if focus else 'book-open') }}</span>
-        <h3>{{ focus.minimum_task if focus else 'Выбрать одну маленькую привычку' }}</h3>
-        <span>{{ icon("clock-3") }} {{ 'около 2 минут' if focus and focus.id == 1 else 'В своём темпе' }}</span>
+        <h3>{{ (soft_step.get('action_text') or soft_step.get('step') or soft_step.get('minimum_task') or focus.minimum) if soft_step else (focus.minimum if focus else 'Выбрать одну маленькую привычку') }}</h3>
+        <span>{{ icon("clock-3") }} {{ (soft_step.get('time_hint') if soft_step and soft_step.get('time_hint') else 'В своём темпе') }}</span>
       </div>
       <button class="button button-primary button-full" type="submit">Выбрать этот шаг {{ icon("arrow-right") }}</button><button class="text-button skip-today"
                                                                                                                                  type="submit"
@@ -36,7 +36,7 @@
       <p class="soft-step-note">Выбор шага не отмечает его выполненным.</p>
     </section>
   </form>
-  <section class="card ai-support-card">
+  <section class="card ai-support-card" data-support-habit-id="{{ focus.id if focus else '' }}">
     <div class="ai-support-heading">
       <span class="icon-tile lavender-tile">{{ icon("sparkles") }}</span>
       <div>
@@ -46,18 +46,13 @@
     </div>
     <button class="button button-outline"
             type="button"
-            data-disclosure="miss-ai-response"
+            data-ai-analyze-btn
             aria-controls="miss-ai-response"
             aria-expanded="false">Разобрать с ИИ-помощником {{ icon("arrow-right") }}</button>
     <div class="ai-response" id="miss-ai-response" hidden>
-      {% if selected_advice %}
-        <h3>{{ selected_advice.fallback_title }}</h3>
-        <p>{{ selected_advice.fallback_advice }}</p>
-      {% else %}
-        <h3>Не нужно наверстывать. Можно просто вернуться.</h3>
-        <p>Выбери причину пропуска, чтобы получить подходящую подсказку.</p>
-      {% endif %}
-      <small>Это локальная подсказка из каталога. Персональные данные не отправляются внешнему сервису.</small>
+      <h3 data-ai-miss-title>{{ selected_advice.fallback_title if selected_advice else 'Разбор ситуации' }}</h3>
+      <p data-ai-miss-text>{{ selected_advice.fallback_advice if selected_advice else 'Выбери причину пропуска и нажми кнопку выше, чтобы получить совет.' }}</p>
+      <small data-ai-miss-source></small>
     </div>
   </section>
   <a class="text-link return-link"

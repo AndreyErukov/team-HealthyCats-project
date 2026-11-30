@@ -11,11 +11,11 @@
     <span class="quiet-chip">{{ icon("calendar-days") }} {{ month_name }} {{ month_year }}</span>
   </header>
   <div class="stats-grid">
-    <article class="card stat-card"><div class="stat-label">Текущая серия<span class="icon-tile flame-tile">{{ icon("flame") }}</span></div><p class="stat-value">{{ stats.streak }} <span>{{ stats.streak|day_word }}</span></p><p class="stat-description">Самая длинная: <strong>{{ stats.longest }} {{ stats.longest|day_word }}</strong></p><div class="stat-decoration streak-dots" aria-hidden="true">{% for i in range(7) %}<span class="{% if i < 4 %}filled{% endif %}"></span>{% endfor %}</div></article>
+    <article class="card stat-card"><div class="stat-label">Текущая серия<span class="icon-tile flame-tile">{{ icon("flame") }}</span></div><p class="stat-value">{{ stats.streak }} <span>{{ stats.streak|day_word }}</span></p><p class="stat-description">Самая длинная: <strong>{{ stats.longest }} {{ stats.longest|day_word }}</strong></p><div class="stat-decoration streak-dots" aria-hidden="true">{% for i in range(7) %}<span class="{% if i < stats.streak %}filled{% endif %}"></span>{% endfor %}</div></article>
     <article class="card stat-card">
       <div class="stat-label">Выполнения за неделю<span class="icon-tile sage-tile">{{ icon("circle-check") }}</span></div>
       <p class="stat-value">{{ stats.completed }} <span>из {{ stats.planned }}</span></p>
-      <p class="stat-description">Это устойчивый прогресс</p>
+      <p class="stat-description">{{ 'Это устойчивый прогресс' if stats.completed else 'Маленький шаг можно сделать сегодня' }}</p>
       <div class="stat-decoration stat-progress" aria-hidden="true">
         <span style="width: {{ (stats.completed / stats.planned * 100) if stats.planned else 0 }}%"></span>
       </div>
@@ -32,20 +32,46 @@
         <h2>Регулярность по дням</h2>
         <p>Чем насыщеннее оттенок, тем больше привычек выполнено.</p>
       </div>
-      <span class="demo-label">Предварительный расчёт</span>
     </div>
     
-    <table class="heatmap-table"><caption class="sr-only">Календарь за {{ month_name }} {{ month_year }}. Уровни будут рассчитываться по истории отметок.</caption><thead><tr>{% for day in days %}<th scope="col">{{ day.short|upper }}</th>{% endfor %}</tr></thead><tbody>{% for week in heatmap %}<tr>{% for cell in week %}<td>{% if cell.day %}<button type="button"
-                                                                                                                                                                                                                                                                                                                                                             class="heat-cell heat-level-{{ cell.level }}"
-                                                                                                                                                                                                                                                                                                                                                             data-heat-day="{{ cell.day }}"
-                                                                                                                                                                                                                                                                                                                                                             data-heat-level="{{ cell.level }}"
-                                                                                                                                                                                                                                                                                                                                                             aria-pressed="false"
-                                                                                                                                                                                                                                                                                                                                                             aria-label="{{ cell.day }} число: уровень активности {{ cell.level }}"
-                                                                                                                                                                                                                                                                                                                                                             title="{{ cell.day }} · уровень {{ cell.level }}"><span>{{ cell.day }}</span>{% if cell.level == 4 %}{{ icon("check") }}{% endif %}</button>{% else %}<span class="heat-blank" aria-hidden="true"></span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+    <table class="heatmap-table">
+      <caption class="sr-only">Календарь регулярности за {{ month_name }} {{ month_year }}.</caption>
+      <thead>
+       <tr>{% for day in days %}<th scope="col">{{ day.short|upper }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for week in heatmap %}
+          <tr>
+            {% for cell in week %}
+              <td>
+                {% if cell and cell.day %}
+                  {% if cell.is_paused %}
+                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': день паузы' %}
+                  {% elif cell.planned %}
+                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': выполнено ' ~ cell.completed ~ ' из ' ~ cell.planned %}
+                  {% else %}
+                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': запланированных привычек нет' %}
+                  {% endif %}
+                  <button type="button"
+                          class="heat-cell heat-level-{{ cell.level }}"
+                          data-heat-day="{{ cell.day }}"
+                          data-heat-level="{{ cell.level }}"
+                          data-heat-label="{{ cell_label }}"
+                          aria-pressed="false"
+                          aria-label="{{ cell_label }}"
+                          title="{{ cell_label }}"><span>{{ cell.day }}</span>{% if cell.level == 4 %}{{ icon("check") }}{% endif %}</button>
+                {% else %}
+                  <span class="heat-blank" aria-hidden="true"></span>
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
     <div class="heatmap-footer"><p data-heat-summary aria-live="polite">Нажми на день, чтобы увидеть подробности.</p><div class="heat-legend"
                                                                                                                           aria-label="Насыщенность: от нуля до четырёх выполнений"><span>Меньше</span>{% for level in range(5) %}<i class="heat-level-{{ level }}" title="{{ level }} из 4"></i>{% endfor %}<span>Больше</span></div></div>
   </section>
-  <p class="demo-stats-note">{{ icon("info") }} Расчёт серии и календаря будет уточнён после подключения модулей алгоритмов.</p>
   <section class="care-banner stats-banner">
     <span class="banner-icon">{{ icon("sprout") }}</span>
     <div>
