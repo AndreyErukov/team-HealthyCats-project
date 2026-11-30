@@ -1,137 +1,205 @@
-# Модуль: schedule_adapter.py
-# Адаптер расписания: данные привычек -> структуры для фронта
-# Требования: ФТ-2.2 (экран «Расписание»), стыковка с app.py
-# Исполнитель: Ершова А.Ю. (СР6, проект «Бережно»)
+"""schedule_adapter: автокорректировка расписания привычки."""
 
-WEEKDAY_NAMES = ["Понедельник", "Вторник", "Среда", "Четверг",
-                 "Пятница", "Суббота", "Воскресенье"]
-DAY_SHORT = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+from datetime import date, timedelta
+
+WINDOW_DAYS = 14
+MISS_STATUSES = ("skipped", "relapse")
+
+# Названия дней для заголовка ("Убрать пятницу...")
+WEEKDAY_ACCUSATIVE = [
+    "понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье",
+]
+# Названия дней для причины ("по пятницам...")
+WEEKDAY_PLURAL = [
+    "понедельникам", "вторникам", "средам", "четвергам", "пятницам", "субботам", "воскресеньям",
+]
 
 
-def adapt_habit_for_frontend(habit):
-    """Карточка привычки в удобном для шаблонов виде.
+def _build_day_kinds(habit, recent_logs, today):
+    """Для каждого дня окна определяет вид: done, minimum, miss или empty."""
+    # Словарь {дата: статус} для этой привычки
+    statuses = {}
+    for log in recent_logs:
+        if log.get("habit_id") != habit.get("id"):
+            continue
+        statuses[log["log_date"]] = log.get("status")
 
-    Главное преобразование: список чисел days ([0, 2, 6]) превращается
-    в список из семи True/False — шаблону проще рисовать колонки Пн..Вс.
-    Заодно подставляем запасной текст минимума, если minimum_task пуст.
-    """
-    days = habit.get("days", [])
-    minimum_task = habit.get("minimum_task")
-    if not minimum_task and habit.get("minimum"):
-        minimum_task = "Минимум: %s" % habit["minimum"]
+    # Окно: 14 дней до today включительно, но не раньше даты создания
+    window_start = today - timedelta(days=WINDOW_DAYS - 1)
+    if habit.get("created_at") is not None:
+        created_day = date.fromisoformat(habit["created_at"])
+        if created_day > window_start:
+            window_start = created_day
+
+    habit_days = habit.get("days", [])
+    day_kinds = []
+    day = window_start
+    while day <= today:
+        status = statuses.get(day.isoformat())
+        is_scheduled = day.weekday() in habit_days
+
+        if status == "done":
+            kind = "done"
+        elif status == "minimum":
+            kind = "minimum"
+        elif status in MISS_STATUSES:
+            kind = "miss"
+        elif is_scheduled and day != today:
+            # Нет отметки в запланированный день (сегодня ещё не закончилось)
+            kind = "miss"
+        else:
+            kind = "empty"
+
+        day_kinds.append({"day": day, "kind": kind})
+        day = day + timedelta(days=1)
+
+    return day_kinds
+
+
+def _has_three_misses_in_row(day_kinds):
+    """Правило 1: есть ли 3 пропуска подряд."""
+    misses_in_row = 0
+    for item in day_kinds:
+        if item["kind"] == "miss":
+            misses_in_row += 1
+            if misses_in_row >= 3:
+                return True
+        elif item["kind"] == "done" or item["kind"] == "minimum":
+            misses_in_row = 0
+    return False
+
+
+def _find_heavy_weekday(habit_days, day_kinds):
+    """Правило 2: день недели с 2+ пропусками и без выполнений."""
+    # Последний оставшийся день убирать нельзя
+    if len(habit_days) <= 1:
+        return None
+
+    for weekday in sorted(habit_days):
+        misses = 0
+        completions = 0
+        for item in day_kinds:
+            if item["day"].weekday() != weekday:
+                continue
+            if item["kind"] == "miss":
+                misses += 1
+            elif item["kind"] == "done" or item["kind"] == "minimum":
+                completions += 1
+
+        if misses >= 2 and completions == 0:
+            return weekday
+
+    return None
+
+
+def _is_minimum_too_often(day_kinds):
+    """Правило 3: выполнений не меньше 4 и минимумов строго больше 60%."""
+    completions = 0
+    minimums = 0
+    for item in day_kinds:
+        if item["kind"] == "done":
+            completions += 1
+        elif item["kind"] == "minimum":
+            completions += 1
+            minimums += 1
+
+    if completions < 4:
+        return False
+    return minimums / completions > 0.6
+
+
+def analyze_habit_load(habit, recent_logs, today_date):
+    """Проверяет три правила по порядку и возвращает первую рекомендацию."""
+    today = date.fromisoformat(today_date)
+    habit_days = habit.get("days", [])
+    day_kinds = _build_day_kinds(habit, recent_logs, today)
+
+    recommendation = None
+
+    if _has_three_misses_in_row(day_kinds):
+        recommendation = {
+            "type": "suggest_pause",
+            "title": "Поставить привычку на паузу?",
+            "reason": "За последние две недели было три или больше пропусков подряд.",
+            "remove_day": None,
+            "suggested_days": None,
+        }
+    else:
+        heavy_day = _find_heavy_weekday(habit_days, day_kinds)
+        if heavy_day is not None:
+            # Новое расписание без тяжёлого дня (исходный список не меняем)
+            suggested_days = []
+            for weekday in habit_days:
+                if weekday != heavy_day:
+                    suggested_days.append(weekday)
+
+            recommendation = {
+                "type": "remove_weekday",
+                "title": f"Убрать {WEEKDAY_ACCUSATIVE[heavy_day]} из расписания?",
+                "reason": f"За последние две недели по {WEEKDAY_PLURAL[heavy_day]} не было выполнений.",
+                "remove_day": heavy_day,
+                "suggested_days": suggested_days,
+            }
+        elif _is_minimum_too_often(day_kinds):
+            recommendation = {
+                "type": "lower_regular_step",
+                "title": "Упростить обычный шаг?",
+                "reason": "За последние две недели чаще получался минимум, чем обычный шаг.",
+                "remove_day": None,
+                "suggested_days": None,
+            }
 
     return {
-        "id": habit["id"],
-        "name": habit["name"],
-        "type": habit.get("type", "useful"),
-        "goal": habit.get("goal", ""),
-        "minimum": habit.get("minimum", ""),
-        "minimum_task": minimum_task or "",
-        "duration": habit.get("duration", ""),
-        "days": [wd in days for wd in range(7)],
-        "days_short": [DAY_SHORT[wd] for wd in sorted(days) if 0 <= wd < 7],
-        "is_active": habit.get("is_active", True),
+        "habit_id": habit.get("id"),
+        "needs_adaptation": recommendation is not None,
+        "recommendation": recommendation,
     }
 
 
-def build_week_schedule(habits):
-    """Расписание недели, сгруппированное по дням.
-
-    Возвращает список дней, где есть хотя бы одна активная привычка:
-    [{"weekday": 0, "day_name": "Понедельник", "habits": [...]}, ...]
-    Дни отсортированы Пн->Вс, привычки внутри дня — по алфавиту.
-    Неактивные привычки не попадают в расписание вовсе.
-    """
-    by_day = {}
-    for h in habits:
-        if not h.get("is_active", True):
-            continue
-        card = adapt_habit_for_frontend(h)
-        for wd in h.get("days", []):
-            if 0 <= wd < 7:
-                by_day.setdefault(wd, []).append(dict(card))
-
-    result = []
-    for wd in sorted(by_day):
-        by_day[wd].sort(key=lambda c: c["name"])
-        result.append({"weekday": wd,
-                       "day_name": WEEKDAY_NAMES[wd],
-                       "habits": by_day[wd]})
-    return result
-
-
-def format_schedule_summary(habits):
-    """Короткая строка-сводка для шапки экрана «Расписание».
-
-    Пример: «Активных привычек: 3 (Пн — 2, Ср — 1, Сб — 2)».
-    Пусто -> «Пока нет активных привычек».
-    """
-    active = [h for h in habits if h.get("is_active", True)]
-    if not active:
-        return "Пока нет активных привычек"
-
-    counts = {}
-    for h in active:
-        for wd in h.get("days", []):
-            if 0 <= wd < 7:
-                counts[wd] = counts.get(wd, 0) + 1
-
-    parts = ["%s — %d" % (DAY_SHORT[wd], counts[wd]) for wd in sorted(counts)]
-    n = len(active)
-    word = "привычка" if n == 1 else ("привычки" if 2 <= n <= 4 else "привычек")
-    return "Активных привычек: %d (%s)" % (n, ", ".join(parts))
+def _make_logs(habit_id, dates, status):
+    """Помощник для проверок: делает логи с одним статусом."""
+    logs = []
+    for log_date in dates:
+        logs.append({"habit_id": habit_id, "log_date": log_date, "status": status, "reason": None})
+    return logs
 
 
 if __name__ == "__main__":
-    h1 = {"id": 1, "name": "Читать", "type": "useful", "goal": "10 страниц",
-          "minimum": "1 страница", "duration": "10 минут",
-          "days": [0, 2, 6], "is_active": True, "created_at": "2026-11-01"}
-    h2 = {"id": 2, "name": "Зарядка", "type": "useful", "goal": "15 минут",
-          "minimum": "5 минут", "minimum_task": "Потянуться 5 минут",
-          "duration": "15 минут", "days": [0, 2], "is_active": True}
-    h3 = {"id": 3, "name": "Архив", "type": "useful", "days": [0],
-          "is_active": False}  # неактивная — в расписание не попадает
+    sample_habit = {"id": 1, "name": "Читать", "days": [0, 1, 2, 3, 4], "created_at": "2026-11-01"}
+    today_date = "2026-11-15"  # воскресенье, окно 2–15 ноября
 
-    # Проверка 1: адаптация карточки — дни как булевы, короткие названия
-    card = adapt_habit_for_frontend(h1)
-    assert card["days"] == [True, False, True, False, False, False, True], card
-    assert card["days_short"] == ["Пн", "Ср", "Вс"], card
+    # Правило 1: логов нет, пропуски подряд (приоритет выше remove_weekday)
+    res = analyze_habit_load(sample_habit, [], today_date)
+    assert res["needs_adaptation"] is True
+    assert res["recommendation"]["type"] == "suggest_pause"
+    assert res["recommendation"]["remove_day"] is None
 
-    # Уточнение проверки 1: у h1 есть minimum, значит подставится запасной текст
-    assert card["minimum_task"] == "Минимум: 1 страница", card
-    # А у h2 minimum_task задан — он и вернётся как есть
-    card2 = adapt_habit_for_frontend(h2)
-    assert card2["minimum_task"] == "Потянуться 5 минут", card2
+    # Правило 2: пн–чт выполнены, обе пятницы пропущены
+    mon_to_thu = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05",
+                  "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12"]
+    res = analyze_habit_load(sample_habit, _make_logs(1, mon_to_thu, "done"), today_date)
+    assert res["recommendation"]["type"] == "remove_weekday"
+    assert res["recommendation"]["remove_day"] == 4
+    assert res["recommendation"]["suggested_days"] == [0, 1, 2, 3]
+    assert res["recommendation"]["title"] == "Убрать пятницу из расписания?"
+    assert sample_habit["days"] == [0, 1, 2, 3, 4]
 
+    # Правило 3: 10 выполнений, из них 7 минимумов (70%)
+    done_dates = ["2026-11-02", "2026-11-03", "2026-11-04"]
+    minimum_dates = ["2026-11-05", "2026-11-06", "2026-11-09", "2026-11-10",
+                     "2026-11-11", "2026-11-12", "2026-11-13"]
+    mixed_logs = _make_logs(1, done_dates, "done") + _make_logs(1, minimum_dates, "minimum")
+    res = analyze_habit_load(sample_habit, mixed_logs, today_date)
+    assert res["recommendation"]["type"] == "lower_regular_step"
 
-    # Проверка 2: группировка по дням, сортировка, неактивные исключены
-    sched = build_week_schedule([h1, h2, h3])
-    assert [d["weekday"] for d in sched] == [0, 2, 6], sched
-    assert sched[0]["day_name"] == "Понедельник", sched
-    names_monday = [c["name"] for c in sched[0]["habits"]]
-    assert names_monday == ["Зарядка", "Читать"], names_monday  # алфавит
-    # среда (индекс 1 в списке): обе привычки по алфавиту
-    assert sched[1]["weekday"] == 2, sched[1]
-    assert [c["name"] for c in sched[1]["habits"]] == ["Зарядка", "Читать"], sched[1]
-    # воскресенье (индекс 2 в списке): только «Читать»
-    assert sched[2]["weekday"] == 6, sched[2]
-    assert sched[2]["habits"][0]["name"] == "Читать", sched[2]
+    # Последний оставшийся день недели убирать нельзя
+    friday_habit = {"id": 2, "name": "Бассейн", "days": [4], "created_at": "2026-11-01"}
+    res = analyze_habit_load(friday_habit, [], today_date)
+    assert res["needs_adaptation"] is False and res["recommendation"] is None
 
-    # архивная привычка нигде не встречается
-    assert all("Архив" not in [c["name"] for c in d["habits"]] for d in sched)
+    # Все дни выполнены — рекомендаций нет
+    all_dates = mon_to_thu + ["2026-11-06", "2026-11-13"]
+    res = analyze_habit_load(sample_habit, _make_logs(1, all_dates, "done"), today_date)
+    assert res["needs_adaptation"] is False
 
-    # Проверка 3: копии карточек независимы между днями
-    sched2 = build_week_schedule([h1, h2])
-    sched2[0]["habits"][0]["name"] = "ИЗМЕНЕНО"
-    assert sched2[2]["habits"][0]["name"] != "ИЗМЕНЕНО", sched2
-
-    # Проверка 4: пустой список — пустое расписание и запасная строка
-    assert build_week_schedule([]) == [], build_week_schedule([])
-    assert format_schedule_summary([]) == "Пока нет активных привычек"
-
-    # Проверка 5: сводка — единственное и множественное число
-    assert format_schedule_summary([h1]) == "Активных привычек: 1 (Пн — 1, Ср — 1, Вс — 1)"
-    summary = format_schedule_summary([h1, h2, h3])
-    assert summary == "Активных привычек: 2 (Пн — 2, Ср — 2, Вс — 1)", summary
-
-    print("OK: schedule_adapter прошёл все проверки!")
+    print("OK: schedule_adapter прошёл проверку!")
