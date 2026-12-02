@@ -846,6 +846,12 @@ def create_app(test_config=None):
             month_year=year,
         )
 
+    @app.get("/team")
+    @login_required
+    def team():
+        """Показывает участников команды проекта."""
+        return render_template("team.html", active="team")
+
     @app.get("/settings")
     @login_required
     def settings():
