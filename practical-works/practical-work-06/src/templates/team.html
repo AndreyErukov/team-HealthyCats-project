@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from 'partials/macros.html' import icon %}
+{% block title %}Наша команда{% endblock %}
+{% block content %}
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">КОТИКИ ЗА ЗОЖ</p>
+      <h1>Наша команда<span class="greeting-dot">.</span></h1>
+      <p class="page-subtitle">Люди, которые придумали и создали «Бережно».</p>
+    </div>
+    <span class="icon-tile sage-tile team-header-icon">{{ icon("user-round") }}</span>
+  </header>
+
+  <section class="card team-intro">
+    <div>
+      <p class="small-label">ПРОЕКТ «БЕРЕЖНО»</p>
+      <h2>Забота о привычках — командная работа</h2>
+      <p>Мы объединили исследования, проектирование, программирование, работу с данными и тестирование, чтобы создать сервис полезных привычек без лишнего давления.</p>
+    </div>
+    <div class="team-intro-mark" aria-hidden="true">{{ icon("sprout") }}</div>
+  </section>
+
+  <div class="team-section-heading">
+    <div>
+      <h2>Участники проекта</h2>
+      <p>Команда «Котики за ЗОЖ»</p>
+    </div>
+    <span class="team-count">6 участников</span>
+  </div>
+
+  <section class="team-grid" aria-label="Участники команды">
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-sage">БЕ</span>
+        <div>
+          <h3>Бурсиков Е.И.</h3>
+          <p class="team-role">Руководитель разработки</p>
+        </div>
+      </div>
+      <p class="team-contribution">Координация команды, разработка интерфейса восьми экранов, авторизации и интеграции ИИ. Развёртывание прототипа на сервере.</p>
+    </article>
+
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-lavender">ЕА</span>
+        <div>
+          <h3>Еруков А.А.</h3>
+          <p class="team-role">Архитектор ПО</p>
+        </div>
+      </div>
+      <p class="team-contribution">Архитектура приложения и базы SQLite, модуль «Пауза/Завал», интеграция серверной части, тесты и архитектурная документация.</p>
+    </article>
+
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-blue">ЕА</span>
+        <div>
+          <h3>Ершова А.Ю.</h3>
+          <p class="team-role">Программист</p>
+        </div>
+      </div>
+      <p class="team-contribution">Разработка шести алгоритмических модулей: управление привычками, дневной планировщик, серии, статистика, поддержка и адаптация расписания.</p>
+    </article>
+
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-warm">БД</span>
+        <div>
+          <h3>Буланенко Д.Г.</h3>
+          <p class="team-role">Специалист по данным</p>
+        </div>
+      </div>
+      <p class="team-contribution">Подготовка JSON-данных: шаблонов привычек, советов дня, причин пропуска, промптов ИИ и тестового набора пользователей.</p>
+    </article>
+
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-rose">ШД</span>
+        <div>
+          <h3>Шибаршина Д.В.</h3>
+          <p class="team-role">Специалист по тестированию</p>
+        </div>
+      </div>
+      <p class="team-contribution">Подготовка тест-кейсов, ручное и автоматизированное тестирование, оформление баг-репортов и проверка пользовательских сценариев.</p>
+    </article>
+
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-sand">ГМ</span>
+        <div>
+          <h3>Гончаров М.Р.</h3>
+          <p class="team-role">Исследователь · ранние этапы проекта</p>
+        </div>
+      </div>
+      <p class="team-contribution">Участвовал в исследовании потребностей аудитории и формировании идей на этапах СР4–СР5. До этапа СР6 выбыл из состава команды.</p>
+    </article>
+  </section>
+
+  <p class="team-note">{{ icon("heart") }} Спасибо каждому, кто вложил силы в проект «Бережно».</p>
+{% endblock %}

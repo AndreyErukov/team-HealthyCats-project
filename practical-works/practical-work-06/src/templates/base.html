@@ -29,7 +29,7 @@
       </div>
       <p class="nav-caption">ТВОЁ ПРОСТРАНСТВО</p>
       <nav class="main-nav" aria-label="Разделы сайта">
-        {% for id, label, symbol in [('today', 'Сегодня', 'house'), ('habits', 'Привычки', 'list-checks'), ('statistics', 'Статистика', 'chart-no-axes-column-increasing'), ('support', 'Поддержка', 'heart-handshake')] %}
+        {% for id, label, symbol in [('today', 'Сегодня', 'house'), ('habits', 'Привычки', 'list-checks'), ('statistics', 'Статистика', 'chart-no-axes-column-increasing'), ('support', 'Поддержка', 'heart-handshake'), ('team', 'Команда', 'user-round')] %}
           <a href="{{ url_for(id) }}"
              class="nav-link {% if active == id %}is-active{% endif %}"
              {% if active == id %}aria-current="page"{% endif %}>
