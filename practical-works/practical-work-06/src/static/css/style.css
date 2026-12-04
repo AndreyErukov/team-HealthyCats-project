@@ -904,43 +904,52 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
 
 
 /* Team page */
-.team-header-icon { flex: 0 0 auto; width: 3.5rem; height: 3.5rem; }
+.team-header-icon { flex: 0 0 auto; width: 3.25rem; height: 3.25rem; }
 .team-intro {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-  padding: clamp(1.25rem, 3vw, 2rem);
-  background: var(--surface-soft);
+  padding: clamp(1.25rem, 2.5vw, 1.75rem);
+  background: var(--mint);
+  border-color: var(--mint-strong);
 }
-.team-intro > div:first-child { max-width: 48rem; }
+.team-intro > div:first-child { max-width: 48rem; min-width: 0; }
+.team-intro .small-label { color: var(--primary-text); }
 .team-intro h2 {
-  margin: .25rem 0 .625rem;
+  margin: .375rem 0 .625rem;
   color: var(--text);
-  font-size: clamp(1.15rem, 2vw, 1.5rem);
-  line-height: 1.3;
+  font-size: clamp(1.0625rem, 2vw, 1.375rem);
+  line-height: 1.35;
 }
-.team-intro p:last-child { margin: 0; color: var(--muted); line-height: 1.7; }
+.team-intro p:last-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.75;
+}
 .team-intro-mark {
   display: grid;
   place-items: center;
-  flex: 0 0 4.25rem;
-  width: 4.25rem;
-  height: 4.25rem;
-  border-radius: 1.25rem;
-  color: var(--primary);
-  background: var(--mint);
+  flex: 0 0 4rem;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 1.125rem;
+  color: var(--primary-text);
+  background: var(--surface);
 }
-.team-intro-mark .icon { width: 2.25rem; height: 2.25rem; }
+.team-intro-mark .icon { width: 2rem; height: 2rem; }
 .team-section-heading {
   display: flex;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin: 1.75rem 0 .875rem;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin: 1.75rem 0 1rem;
 }
+.team-section-heading > div { min-width: 0; }
 .team-section-heading h2 { margin: 0; color: var(--text); font-size: 1.125rem; }
-.team-section-heading p { margin: .25rem 0 0; color: var(--muted); font-size: .875rem; }
+.team-section-heading p { margin: .25rem 0 0; color: var(--muted); font-size: .8125rem; }
 .team-count {
   padding: .375rem .75rem;
   border: 1px solid var(--border);
@@ -948,47 +957,101 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
   color: var(--muted);
   background: var(--surface);
   font-size: .75rem;
+  font-weight: 650;
   white-space: nowrap;
 }
-.team-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-.team-card { min-width: 0; padding: 1.25rem; }
-.team-card-heading { display: flex; align-items: center; gap: .875rem; }
+.team-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.125rem; }
+.team-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.375rem;
+  transition: border-color .2s, box-shadow .2s;
+}
+.team-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow); }
+.team-card-heading {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.team-card-heading > div { min-width: 0; flex: 1; }
 .team-avatar {
   display: grid;
   place-items: center;
-  flex: 0 0 3.25rem;
-  width: 3.25rem;
-  height: 3.25rem;
-  border-radius: 1.1rem;
-  font-size: .95rem;
+  flex: 0 0 3rem;
+  width: 3rem;
+  height: 3rem;
+  border-radius: .9375rem;
+  font-size: .9375rem;
   font-weight: 800;
   letter-spacing: .02em;
 }
 .team-avatar-sage { color: var(--primary-text); background: var(--mint); }
 .team-avatar-lavender { color: var(--lavender-text); background: var(--lavender); }
 .team-avatar-blue { color: var(--blue-text); background: var(--blue); }
-.team-avatar-warm { color: var(--warm-text); background: var(--warm); }
+.team-avatar-warm { color: var(--warm-text); background: var(--warm-tile); }
 .team-avatar-rose { color: var(--rose-text); background: var(--rose); }
 .team-avatar-sand { color: var(--sand-text); background: var(--sand); }
-.team-card h3 { margin: 0; color: var(--text); font-size: 1rem; }
-.team-role { margin: .2rem 0 0; color: var(--primary-text); font-size: .8rem; font-weight: 700; line-height: 1.4; }
-.team-contribution { margin: 1rem 0 0; color: var(--muted); font-size: .875rem; line-height: 1.65; }
-.team-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .5rem;
-  margin: 1.25rem 0 0;
+.team-card h3 { margin: 0; color: var(--text); font-size: .9375rem; overflow-wrap: anywhere; }
+.team-role {
+  margin: .2rem 0 0;
+  color: var(--primary-text);
+  font-size: .75rem;
+  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.team-contribution {
+  margin: 1rem 0 0;
   color: var(--muted);
-  font-size: .85rem;
+  font-size: .8125rem;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+.team-note {
+  display: block;
+  margin: 1.5rem 0 .25rem;
+  color: var(--muted);
+  font-size: .75rem;
+  line-height: 1.6;
   text-align: center;
 }
-.team-note .icon { width: 1rem; height: 1rem; color: var(--primary); }
+.team-note .icon {
+  width: .9375rem;
+  height: .9375rem;
+  margin-right: .375rem;
+  color: var(--primary);
+  transform: translateY(-.0625rem);
+}
+
+@media (max-width: 860px) {
+  .sidebar-brand { margin-bottom: 1.25rem; }
+  .sidebar-bottom { padding-top: 1.5rem; }
+}
 @media (max-width: 760px) {
   .team-grid { grid-template-columns: 1fr; }
 }
-@media (max-width: 480px) {
-  .team-intro-mark { display: none; }
-  .team-section-heading { align-items: start; }
-  .team-card { padding: 1rem; }
+@media (max-width: 600px) {
+  .team-header-icon, .team-intro-mark { display: none; }
+  .team-intro { padding: 1.25rem; }
+  .team-intro h2 { font-size: 1.0625rem; }
+  .team-intro p:last-child { font-size: .75rem; line-height: 1.7; }
+  .team-section-heading { margin: 1.5rem 0 .875rem; }
+  .team-section-heading h2 { font-size: 1rem; }
+  .team-section-heading p { font-size: .75rem; }
+  .team-count { font-size: .6875rem; padding: .3125rem .6875rem; }
+  .team-grid { gap: .875rem; }
+  .team-card { padding: 1.125rem; }
+  .team-card-heading { align-items: flex-start; gap: .75rem; padding-bottom: .875rem; }
+  .team-avatar {
+    flex: 0 0 2.625rem;
+    width: 2.625rem;
+    height: 2.625rem;
+    border-radius: .8125rem;
+    font-size: .8125rem;
+  }
+  .team-contribution { margin-top: .875rem; font-size: .75rem; }
+  .team-note { margin-top: 1.25rem; font-size: .6875rem; }
 }
