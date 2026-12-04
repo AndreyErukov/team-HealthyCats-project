@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from 'partials/macros.html' import icon %}
+{% from 'partials/macros.html' import icon with context %}
 {% block title %}Наша команда{% endblock %}
 {% block content %}
   <header class="page-header">
@@ -8,14 +8,14 @@
       <h1>Наша команда<span class="greeting-dot">.</span></h1>
       <p class="page-subtitle">Люди, которые придумали и создали «Бережно».</p>
     </div>
-    <span class="icon-tile sage-tile team-header-icon">{{ icon("user-round") }}</span>
+    <span class="icon-tile sage-tile team-header-icon" aria-hidden="true">{{ icon("user-round") }}</span>
   </header>
 
   <section class="card team-intro">
     <div>
       <p class="small-label">ПРОЕКТ «БЕРЕЖНО»</p>
-      <h2>Забота о привычках — командная работа</h2>
-      <p>Мы объединили исследования, проектирование, программирование, работу с данными и тестирование, чтобы создать сервис полезных привычек без лишнего давления.</p>
+      <h2>Сервис формирования здоровых привычек</h2>
+      <p>Команда «Котики за ЗОЖ» объединила исследования, проектирование, программирование, работу с данными и тестирование, чтобы создать сервис полезных привычек без лишнего давления.</p>
     </div>
     <div class="team-intro-mark" aria-hidden="true">{{ icon("sprout") }}</div>
   </section>
@@ -31,7 +31,7 @@
   <section class="team-grid" aria-label="Участники команды">
     <article class="card team-card">
       <div class="team-card-heading">
-        <span class="team-avatar team-avatar-sage">БЕ</span>
+        <span class="team-avatar team-avatar-sage" aria-hidden="true">БЕ</span>
         <div>
           <h3>Бурсиков Е.И.</h3>
           <p class="team-role">Руководитель разработки</p>
@@ -42,7 +42,7 @@
 
     <article class="card team-card">
       <div class="team-card-heading">
-        <span class="team-avatar team-avatar-lavender">ЕА</span>
+        <span class="team-avatar team-avatar-lavender" aria-hidden="true">ЕА</span>
         <div>
           <h3>Еруков А.А.</h3>
           <p class="team-role">Архитектор ПО</p>
@@ -53,7 +53,7 @@
 
     <article class="card team-card">
       <div class="team-card-heading">
-        <span class="team-avatar team-avatar-blue">ЕА</span>
+        <span class="team-avatar team-avatar-blue" aria-hidden="true">ЕА</span>
         <div>
           <h3>Ершова А.Ю.</h3>
           <p class="team-role">Программист</p>
@@ -64,7 +64,18 @@
 
     <article class="card team-card">
       <div class="team-card-heading">
-        <span class="team-avatar team-avatar-warm">БД</span>
+        <span class="team-avatar team-avatar-sand" aria-hidden="true">ГМ</span>
+        <div>
+          <h3>Гончаров М.Р.</h3>
+          <p class="team-role">Исследователь · ранние этапы проекта</p>
+        </div>
+      </div>
+      <p class="team-contribution">Участвовал в исследовании потребностей аудитории и формировании идей на этапах СР4–СР5. До этапа СР6 выбыл из состава команды.</p>
+    </article>
+
+    <article class="card team-card">
+      <div class="team-card-heading">
+        <span class="team-avatar team-avatar-warm" aria-hidden="true">БД</span>
         <div>
           <h3>Буланенко Д.Г.</h3>
           <p class="team-role">Специалист по данным</p>
@@ -75,7 +86,7 @@
 
     <article class="card team-card">
       <div class="team-card-heading">
-        <span class="team-avatar team-avatar-rose">ШД</span>
+        <span class="team-avatar team-avatar-rose" aria-hidden="true">ШД</span>
         <div>
           <h3>Шибаршина Д.В.</h3>
           <p class="team-role">Специалист по тестированию</p>
@@ -83,18 +94,7 @@
       </div>
       <p class="team-contribution">Подготовка тест-кейсов, ручное и автоматизированное тестирование, оформление баг-репортов и проверка пользовательских сценариев.</p>
     </article>
-
-    <article class="card team-card">
-      <div class="team-card-heading">
-        <span class="team-avatar team-avatar-sand">ГМ</span>
-        <div>
-          <h3>Гончаров М.Р.</h3>
-          <p class="team-role">Исследователь · ранние этапы проекта</p>
-        </div>
-      </div>
-      <p class="team-contribution">Участвовал в исследовании потребностей аудитории и формировании идей на этапах СР4–СР5. До этапа СР6 выбыл из состава команды.</p>
-    </article>
   </section>
 
-  <p class="team-note">{{ icon("heart") }} Спасибо каждому, кто вложил силы в проект «Бережно».</p>
+  <p class="team-note">{{ icon("heart") }}Спасибо каждому, кто вложил силы в проект «Бережно».</p>
 {% endblock %}
