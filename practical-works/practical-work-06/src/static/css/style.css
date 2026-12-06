@@ -1055,3 +1055,53 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
   .team-contribution { margin-top: .875rem; font-size: .75rem; }
   .team-note { margin-top: 1.25rem; font-size: .6875rem; }
 }
+.habit-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.inline-delete-form {
+  display: inline;
+  margin: 0;
+}
+
+.button-danger-ghost {
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0.45rem;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #b54747;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.button-danger-ghost:hover,
+.button-danger-ghost:focus-visible {
+  background-color: rgba(181, 71, 71, 0.12);
+  color: #932f2f;
+}
+
+.button-danger-outline {
+  background: transparent;
+  border: 1px solid rgba(181, 71, 71, 0.45);
+  color: #b54747;
+}
+
+.button-danger-outline:hover,
+.button-danger-outline:focus-visible {
+  background-color: rgba(181, 71, 71, 0.12);
+  border-color: #b54747;
+}
+
+html[data-theme="dark"] .button-danger-ghost,
+html[data-theme="dark"] .button-danger-outline {
+  color: #f08a8a;
+}
+
+html[data-theme="dark"] .button-danger-outline {
+  border-color: rgba(240, 138, 138, 0.45);
+}

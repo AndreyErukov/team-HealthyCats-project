@@ -139,7 +139,7 @@ def test_registration_hashes_password_and_creates_settings(app):
     assert user["password_hash"] != "MyStrongPassword123!"
     assert "MyStrongPassword123!" not in user["password_hash"]
     assert database.get_user_schedule(user["id"]) == {
-        "work_days": [0, 1, 2, 3, 4],
+        "work_days": [0, 1, 2, 3, 4, 5, 6],
         "reminders": True,
     }
     with client.session_transaction() as session:
@@ -602,3 +602,67 @@ def test_assets_are_served_without_demo_or_auth_database_lookup(client):
             response.get_data()
         finally:
             response.close()
+
+def test_default_work_days_are_all_week(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "days.db")
+    database.init_db()
+    user_id = database.create_user("Тест", "tester_week", "hash")
+    schedule = database.get_user_schedule(user_id)
+    assert schedule["work_days"] == [0, 1, 2, 3, 4, 5, 6]
+
+
+def test_new_habit_form_selects_all_seven_days_by_default(client):
+    html = client.get("/habits/new").get_data(as_text=True)
+    day_inputs = re.findall(r'<input\b[^>]*\bname="days"[^>]*>', html)
+    assert len(day_inputs) == 7
+    assert all("checked" in tag for tag in day_inputs)
+
+
+def test_delete_own_habit_and_forbid_foreign_delete(app, client, user_id):
+    own_id = create_habit(user_id, name="Привычка на удаление")
+    today = current_date().isoformat()
+    assert database.upsert_habit_log(user_id, own_id, today, "done") is True
+
+    # Кнопка удаления присутствует на списке привычек и на странице редактирования.
+    assert f"/habits/{own_id}/delete" in client.get("/habits").get_data(as_text=True)
+    assert f"/habits/{own_id}/delete" in client.get(f"/habits/{own_id}/edit").get_data(as_text=True)
+
+    # Чужую привычку нельзя удалить ни через маршрут, ни напрямую через helper БД.
+    other_id = database.create_user(
+        "Другой пользователь",
+        "other_delete",
+        generate_password_hash("OtherPassword123!"),
+    )
+    foreign_id = create_habit(other_id, name="Чужая привычка")
+    assert database.upsert_habit_log(other_id, foreign_id, today, "done") is True
+
+    assert post(client, f"/habits/{foreign_id}/delete").status_code == 404
+    assert database.delete_habit(foreign_id, user_id) is False
+    assert database.get_habit_by_id(foreign_id, other_id) is not None
+    assert len(database.get_user_logs(other_id, today, today)) == 1
+
+    # GET и POST без CSRF отклоняются, привычка остаётся в базе.
+    assert client.get(f"/habits/{own_id}/delete").status_code == 405
+    assert client.post(f"/habits/{own_id}/delete").status_code == 400
+    assert database.get_habit_by_id(own_id, user_id) is not None
+
+    with client.session_transaction() as session:
+        session["soft_habit_id"] = own_id
+        session["soft_habit_date"] = today
+
+    # Успешное удаление своей привычки вместе с её историей отметок (ON DELETE CASCADE).
+    deleted = post(client, f"/habits/{own_id}/delete")
+    assert deleted.status_code == 303
+    assert deleted.location.endswith("/habits")
+    assert database.get_habit_by_id(own_id, user_id) is None
+    assert database.get_user_habits(user_id) == []
+    assert database.get_user_logs(user_id) == []
+
+    with client.session_transaction() as session:
+        assert "soft_habit_id" not in session
+
+    # Повторное удаление уже удалённой привычки возвращает 404,
+    # а основные экраны корректно открываются с 0 привычек.
+    assert post(client, f"/habits/{own_id}/delete").status_code == 404
+    for path in ("/today", "/habits", "/statistics"):
+        assert client.get(path).status_code == 200

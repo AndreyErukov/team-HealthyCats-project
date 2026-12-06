@@ -72,7 +72,7 @@ def init_db():
 
             CREATE TABLE IF NOT EXISTS user_settings (
                 user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                work_days TEXT NOT NULL DEFAULT '[0, 1, 2, 3, 4]',
+                work_days TEXT NOT NULL DEFAULT '[0, 1, 2, 3, 4, 5, 6]',
                 reminders INTEGER NOT NULL DEFAULT 1
             );
         """)
@@ -90,8 +90,8 @@ def create_user(name, login, password_hash):
         user_id = cursor.lastrowid
 
         conn.execute(
-            "INSERT INTO user_settings (user_id) VALUES (?)",
-            (user_id,)
+            "INSERT INTO user_settings (user_id, work_days) VALUES (?, ?)",
+            (user_id, json.dumps([0, 1, 2, 3, 4, 5, 6]))
         )
 
         return user_id
@@ -256,6 +256,17 @@ def save_habit(user_id, form_data):
         return cursor.lastrowid
 
 
+def delete_habit(habit_id, user_id):
+    with get_connection() as conn:
+        cursor = conn.execute(
+            """
+            DELETE FROM habits
+            WHERE id = ? AND user_id = ?
+            """,
+            (habit_id, user_id)
+        )
+        return cursor.rowcount > 0
+
 def upsert_habit_log(user_id, habit_id, log_date, status, reason=None):
     with get_connection() as conn:
         # user_id из формы недостаточно: сначала проверяем владельца привычки.
@@ -333,7 +344,7 @@ def get_user_schedule(user_id):
 
         if row is None:
             return {
-                "work_days": [0, 1, 2, 3, 4],
+                "work_days": [0, 1, 2, 3, 4, 5, 6],
                 "reminders": True
             }
 

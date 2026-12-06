@@ -244,7 +244,7 @@ def _empty_habit():
         "period": "morning",
         "goal": "",
         "minimum": "",
-        "days": [0, 1, 2, 3, 4],
+        "days": [0, 1, 2, 3, 4, 5, 6],
         "is_focus": False,
         "replacement_plan": "",
     }
@@ -550,6 +550,25 @@ def create_app(test_config=None):
         )
         return redirect(url_for("habits"), code=303)
 
+    @app.post("/habits/<int:habit_id>/delete")
+    @login_required
+    def delete_habit(habit_id):
+        user_id = g.user["id"]
+        habit = database.get_habit_by_id(habit_id, user_id)
+        if habit is None:
+            abort(404)
+
+        deleted = database.delete_habit(habit_id, user_id)
+        if not deleted:
+            abort(404)
+
+        if session.get("soft_habit_id") == habit_id:
+            session.pop("soft_habit_id", None)
+            session.pop("soft_habit_date", None)
+
+        flash(f"Привычка «{habit['name']}» удалена.", "info")
+        return redirect(url_for("habits"), code=303)
+    
     @app.post("/habits/<int:habit_id>/log")
     @login_required
     def log_habit(habit_id):
