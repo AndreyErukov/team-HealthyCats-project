@@ -577,5 +577,15 @@
   }
 
 
+  // Подтверждение перед удалением привычки.
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('form[data-confirm-delete]')) return;
+    const message = form.dataset.confirmDelete || 'Удалить привычку?';
+    if (!window.confirm(message)) {
+      event.preventDefault();
+    }
+  });
+
   $('[data-form-errors]')?.focus();
 })();
