@@ -246,7 +246,7 @@
     }
     group.addEventListener('change', () => validateDays(true));
     inputs[0].addEventListener('invalid', () => validateDays(true));
-    validateDays(false);
+    validateDays(true);
   });
 
   // 5. Конструктор: живой просмотр, план замены, каталог из 3 фикстур.
