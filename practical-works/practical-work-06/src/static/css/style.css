@@ -304,10 +304,10 @@ textarea { resize: vertical; }
 .habit-steps dt { font-size: .625rem; color: var(--muted); display: flex; gap: .25rem; align-items: center; margin-bottom: .375rem; }
 .habit-steps dt .icon { width: .8125rem; height: .8125rem; color: var(--primary-text); }
 .habit-steps dd { margin: 0; font-size: .875rem; font-weight: 650; }
-.habit-card-footer { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding-top: 1rem; margin-top: auto; border-top: 1px solid var(--border); }
+.habit-card-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding-top: 1rem; margin-top: auto; border-top: 1px solid var(--border); }
 .habit-streak { display: inline-flex; align-items: center; gap: .375rem; font-size: .625rem; font-weight: 650; color: var(--muted); }
 .habit-streak .icon { width: .9375rem; height: .9375rem; color: var(--primary); }
-.habit-card-footer .text-link { font-size: .6875rem; }
+.habit-card-footer .text-link { font-size: .9rem; }
 .replacement-description { padding: 1rem 0; }
 .replacement-description > p { font-size: .8125rem; margin-top: .3125rem; }
 .replacement-active { display: inline-flex; align-items: center; gap: .3125rem; font-size: .5625rem; color: var(--primary-text); margin-top: .6875rem; font-weight: 650; }
@@ -791,7 +791,7 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
   .habit-card { padding: 1.25rem; }
   .habit-card-heading h2 { font-size: .9375rem; }
   .habit-card-heading p { font-size: .625rem; }
-  .habit-card-footer .text-link, .habit-streak { font-size: .6875rem; }
+  .habit-streak { font-size: .6875rem; }
   .care-banner { flex-wrap: wrap; gap: .75rem; padding: 1.25rem; }
   .care-banner .banner-icon { width: 2.375rem; height: 2.375rem; }
   .care-banner h2 { font-size: .9375rem; }
@@ -1055,25 +1055,30 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
   .team-contribution { margin-top: .875rem; font-size: .75rem; }
   .team-note { margin-top: 1.25rem; font-size: .6875rem; }
 }
+
 .habit-card-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.75rem;
-  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .inline-delete-form {
-  display: inline;
+  display: inline-flex;
   margin: 0;
 }
 
 .button-danger-ghost {
+  display: inline-flex;
+  align-items: center;
   background: transparent;
   border: none;
   padding: 0.25rem 0.45rem;
   border-radius: 8px;
   font: inherit;
   font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.5;
   color: #b54747;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
