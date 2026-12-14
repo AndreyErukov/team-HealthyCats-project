@@ -201,6 +201,7 @@ def init_auth(app):
             error="",
             form_login="",
             form_name="",
+            form_remember=True,
         )
 
     @app.route("/login", methods=["GET", "POST"])
@@ -210,6 +211,7 @@ def init_auth(app):
 
         raw_login = request.form.get("login", "")
         password = request.form.get("password", "")
+        remember_me = request.form.get("remember_me") in ("1", "on", "true")
 
         result = authenticate_user(raw_login, password)
         if not result["ok"]:
@@ -220,11 +222,13 @@ def init_auth(app):
                     error=result["error"],
                     form_login=raw_login.strip(),
                     form_name="",
+                    form_remember=remember_me,
                 ),
                 400,
             )
 
         session.clear()
+        session.permanent = remember_me
         session["user_id"] = result["user"]["id"]
         flash("С возвращением!", "success")
         return redirect(url_for("today"), code=303)
@@ -252,11 +256,13 @@ def init_auth(app):
                     error=result["error"],
                     form_login=raw_login.strip(),
                     form_name=raw_name.strip(),
+                    form_remember=True,
                 ),
                 400,
             )
 
         session.clear()
+        session.permanent = True
         session["user_id"] = result["user"]["id"]
         flash("Аккаунт создан. Начнём с одного небольшого шага.", "success")
         return redirect(url_for("today"), code=303)

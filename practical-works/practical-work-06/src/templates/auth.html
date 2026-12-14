@@ -44,6 +44,7 @@
             <div class="form-field">
               <label class="field-label" for="login-username">Логин</label><input id="login-username"
                                                                                   name="login"
+                                                                                  value="{{ form_login if tab == 'login' else '' }}"
                                                                                   placeholder="Например, evgeny"
                                                                                   autocomplete="username"
                                                                                   maxlength="80"
@@ -65,6 +66,13 @@
                                         aria-pressed="false">{{ icon("eye") }}</button>
               </div>
             </div>
+            <label class="auth-remember">
+              <input type="checkbox"
+                     name="remember_me"
+                     value="1"
+                     {% if form_remember|default(true) %}checked{% endif %}>
+              <span>Оставаться в системе на 30 дней</span>
+            </label>
             <button class="button button-primary button-full"
                     type="submit">Войти {{ icon("arrow-right") }}</button>
           </form>
@@ -78,6 +86,7 @@
             <div class="form-field">
               <label class="field-label" for="register-name">Как тебя зовут?</label><input id="register-name"
                                                                                            name="name"
+                                                                                           value="{{ form_name if tab == 'register' else '' }}"
                                                                                            placeholder="Твоё имя"
                                                                                            autocomplete="off"
                                                                                            maxlength="80"
@@ -86,6 +95,7 @@
             <div class="form-field">
               <label class="field-label" for="register-username">Логин</label><input id="register-username"
                                                                                      name="login"
+                                                                                     value="{{ form_login if tab == 'register' else '' }}"
                                                                                      placeholder="Придумай логин"
                                                                                      autocomplete="username"
                                                                                      maxlength="80"
