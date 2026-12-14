@@ -46,11 +46,14 @@
               <td>
                 {% if cell and cell.day %}
                   {% if cell.is_paused %}
-                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': день паузы' %}
+                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': день паузы (серия сохраняется)' %}
                   {% elif cell.planned %}
                     {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': выполнено ' ~ cell.completed ~ ' из ' ~ cell.planned %}
+                    {% if cell.minimums|default(0) > 0 %}
+                      {% set cell_label = cell_label ~ ' (из них минимум: ' ~ cell.minimums ~ ' — засчитано в серию)' %}
+                    {% endif %}
                   {% else %}
-                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': запланированных привычек нет' %}
+                    {% set cell_label = cell.day ~ ' ' ~ month_name|lower ~ ': выходной или привычек не было в плане' %}
                   {% endif %}
                   <button type="button"
                           class="heat-cell heat-level-{{ cell.level }}"
@@ -69,8 +72,24 @@
         {% endfor %}
       </tbody>
     </table>
-    <div class="heatmap-footer"><p data-heat-summary aria-live="polite">Нажми на день, чтобы увидеть подробности.</p><div class="heat-legend"
-                                                                                                                          aria-label="Насыщенность: от нуля до четырёх выполнений"><span>Меньше</span>{% for level in range(5) %}<i class="heat-level-{{ level }}" title="{{ level }} из 4"></i>{% endfor %}<span>Больше</span></div></div>
+    <div class="heatmap-footer">
+      <p data-heat-summary>Нажми на день, чтобы увидеть подробности.</p>
+      <div class="heat-legend"
+           aria-label="Насыщенность оттенка: доля выполненных привычек дня">
+        <span>Меньше</span>
+        <i class="heat-level-0"></i>
+        <i class="heat-level-1"></i>
+        <i class="heat-level-2"></i>
+        <i class="heat-level-3"></i>
+        <i class="heat-level-4"></i>
+        <span>Больше</span>
+      </div>
+    </div>
+
+    <p class="heatmap-hint">
+      {{ icon("info") }}
+      <span><strong>«Сделано» и «Минимум»</strong> одинаково засчитываются в прогресс дня, оттенок календаря и серию «Огонёк». Светлая ячейка — выходной, пауза или день без отметок.</span>
+    </p>
   </section>
   <section class="care-banner stats-banner">
     <span class="banner-icon">{{ icon("sprout") }}</span>
