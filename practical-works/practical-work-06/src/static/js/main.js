@@ -246,7 +246,7 @@
     }
     group.addEventListener('change', () => validateDays(true));
     inputs[0].addEventListener('invalid', () => validateDays(true));
-    validateDays(false);
+    validateDays(true);
   });
 
   // 5. Конструктор: живой просмотр, план замены, каталог из 3 фикстур.
@@ -641,6 +641,16 @@
     loginInput?.addEventListener('input', updateStrength);
     updateStrength();
   })();
+
+  // Подтверждение перед удалением привычки.
+  document.addEventListener('submit', event => {
+    const form = event.target;
+    if (!form.matches('form[data-confirm-delete]')) return;
+    const message = form.dataset.confirmDelete || 'Удалить привычку?';
+    if (!window.confirm(message)) {
+      event.preventDefault();
+    }
+  });
 
   $('[data-form-errors]')?.focus();
 })();

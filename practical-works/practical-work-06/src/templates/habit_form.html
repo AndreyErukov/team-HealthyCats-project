@@ -136,10 +136,24 @@
                                            name="is_focus"
                                            {% if form.is_focus %}checked{% endif %}><span class="focus-option-star">{{ icon("star") }}</span><span><strong>Сделать фокусом дня</strong><small>Выделить эту привычку в сегодняшнем плане</small></span></label>
         <div class="form-submit-row">
-          <button class="button button-primary" type="submit">{{ icon("check") }} {{ 'Сохранить изменения' if form.id else 'Сохранить привычку' }}</button><a href="{{ url_for('habits') }}" class="text-button">Отмена</a>
+          <button class="button button-primary" type="submit">{{ icon("check") }} {{ 'Сохранить изменения' if form.id else 'Сохранить привычку' }}</button>
+          <a href="{{ url_for('habits') }}" class="text-button">Отмена</a>
+          {% if form.id %}
+            <button type="submit"
+                    form="delete-habit-form"
+                    class="button button-danger-outline">Удалить привычку</button>
+          {% endif %}
         </div>
         <p class="form-bottom-note">Можно изменить план в любой момент.</p>
       </form>
+      {% if form.id %}
+        <form id="delete-habit-form"
+              method="post"
+              action="{{ url_for('delete_habit', habit_id=form.id) }}"
+              data-confirm-delete="Удалить привычку «{{ form.name }}»? История отметок по ней тоже удалится.">
+          {{ csrf_field() }}
+        </form>
+      {% endif %}
     </div>
     <aside class="form-aside" aria-label="Подсказки к созданию привычки">
       <article class="card aside-card">

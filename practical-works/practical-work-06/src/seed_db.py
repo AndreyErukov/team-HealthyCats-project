@@ -52,7 +52,7 @@ def seed_database(reset=False):
         )
         database.save_user_schedule(
             user_id,
-            person.get("work_days", [0, 1, 2, 3, 4]),
+            person.get("work_days", [0, 1, 2, 3, 4, 5, 6]),
             person.get("reminders", True)
         )
 

@@ -539,14 +539,14 @@ def _extract_json_block(raw_text: str) -> dict | None:
 def _normalize_days(raw_days) -> list[int]:
     """Приводит дни недели к единому контракту [0..6] без дубликатов (минимум 1 день)."""
     if not isinstance(raw_days, list):
-        return [0, 1, 2, 3, 4]
+        return [0, 1, 2, 3, 4, 5, 6]
 
     ints = [d for d in raw_days if isinstance(d, int) and not isinstance(d, bool)]
     if ints and 0 not in ints and max(ints) == 7 and min(ints) >= 1:
         ints = [d - 1 for d in ints]
 
     valid_days = sorted({d for d in ints if 0 <= d <= 6})
-    return valid_days if valid_days else [0, 1, 2, 3, 4]
+    return valid_days if valid_days else [0, 1, 2, 3, 4, 5, 6]
 
 
 def _normalize_habit_plan(raw_data: dict, user_goal: str) -> dict:
@@ -613,7 +613,7 @@ def _build_fallback_plan(user_goal: str) -> dict:
         "period": period,
         "goal": "10 минут спокойно и без спешки",
         "minimum": "2 минуты (достаточно, чтобы сохранить ритм)",
-        "days": [0, 1, 2, 3, 4],
+        "days": [0, 1, 2, 3, 4, 5, 6],
         "replacement_plan": (
             "Выпить стакан воды и отложить отвлекающий триггер на 5 минут"
             if is_replacement
