@@ -576,6 +576,71 @@
     });
   }
 
+  // Проверка надёжности пароля на форме регистрации (СР7)
+  (() => {
+    const passwordInput = document.getElementById('register-password');
+    const strengthBox = document.getElementById('password-strength');
+    if (!passwordInput || !strengthBox) return;
+
+    const loginInput = document.getElementById('register-username');
+    const label = strengthBox.querySelector('[data-strength-label]');
+    const rules = {
+      length: strengthBox.querySelector('[data-password-rule="length"]'),
+      letter: strengthBox.querySelector('[data-password-rule="letter"]'),
+      digit: strengthBox.querySelector('[data-password-rule="digit"]'),
+      extra: strengthBox.querySelector('[data-password-rule="extra"]'),
+    };
+    const commonWeak = new Set([
+      '12345678', '123456789', '1234567890', 'qwerty123', 'qwertyui',
+      'password', 'password1', 'password123', 'admin123', '11111111', '00000000',
+    ]);
+
+    const updateStrength = () => {
+      const value = passwordInput.value || '';
+      const lower = value.toLowerCase();
+      const login = (loginInput?.value || '').trim().toLowerCase();
+
+      const checks = {
+        length: value.length >= 8 && value.length <= 128,
+        letter: /[A-Za-zА-Яа-яЁё]/.test(value),
+        digit: /\d/.test(value),
+        extra: (/[A-ZА-ЯЁ]/.test(value) && /[a-zа-яё]/.test(value))
+          || /[^A-Za-zА-Яа-яЁё0-9\s]/.test(value)
+          || value.length >= 12,
+      };
+
+      Object.entries(checks).forEach(([key, ok]) => {
+        rules[key]?.classList.toggle('is-met', ok);
+      });
+
+      if (!value) {
+        strengthBox.dataset.level = 'empty';
+        label.textContent = 'Минимум 8 символов, буквы и цифры';
+        return;
+      }
+
+      const isCommon = commonWeak.has(lower) || (login !== '' && lower === login);
+      if (!checks.length || !checks.letter || !checks.digit || isCommon) {
+        strengthBox.dataset.level = 'weak';
+        label.textContent = isCommon
+          ? 'Слишком простой пароль — придумай другую комбинацию'
+          : 'Слабый пароль — добавь недостающие условия';
+        return;
+      }
+
+      if (checks.extra && value.length >= 10) {
+        strengthBox.dataset.level = 'strong';
+        label.textContent = 'Надёжный пароль';
+      } else {
+        strengthBox.dataset.level = 'medium';
+        label.textContent = 'Средний пароль — можно усилить заглавной буквой или символом';
+      }
+    };
+
+    passwordInput.addEventListener('input', updateStrength);
+    loginInput?.addEventListener('input', updateStrength);
+    updateStrength();
+  })();
 
   $('[data-form-errors]')?.focus();
 })();
