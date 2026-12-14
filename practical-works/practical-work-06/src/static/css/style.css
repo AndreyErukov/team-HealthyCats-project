@@ -1169,3 +1169,93 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
 @media print {
   .mobile-nav { display: none !important; }
 }
+
+/* Доработки СР7 (№5 и №7): индикатор пароля и пояснение к тепловой карте */
+.password-strength {
+  margin-top: .5625rem;
+}
+.password-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .3125rem;
+  margin-bottom: .375rem;
+}
+.password-strength-bars > span {
+  height: .25rem;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background .15s;
+}
+.password-strength[data-level='weak'] .password-strength-bars > span:nth-child(1) {
+  background: var(--danger);
+}
+.password-strength[data-level='medium'] .password-strength-bars > span:nth-child(-n+2) {
+  background: var(--warm-text);
+}
+.password-strength[data-level='strong'] .password-strength-bars > span {
+  background: var(--primary);
+}
+.password-strength-label {
+  font-size: .6875rem;
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 600;
+}
+.password-strength[data-level='weak'] .password-strength-label { color: var(--danger); }
+.password-strength[data-level='medium'] .password-strength-label { color: var(--warm-text); }
+.password-strength[data-level='strong'] .password-strength-label { color: var(--primary-text); }
+
+.password-rules {
+  list-style: none;
+  margin: .4375rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  font-size: .625rem;
+  color: var(--muted);
+}
+.password-rules li {
+  display: inline-flex;
+  align-items: center;
+  gap: .3125rem;
+}
+.password-rules li::before {
+  content: '';
+  width: .375rem;
+  height: .375rem;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+.password-rules li.is-met {
+  color: var(--primary-text);
+  font-weight: 650;
+}
+.password-rules li.is-met::before {
+  background: var(--primary);
+}
+
+.heatmap-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin-top: 1rem;
+  padding: .75rem .875rem;
+  border-radius: .625rem;
+  background: var(--mint-tint);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: .6875rem;
+  line-height: 1.6;
+}
+.heatmap-hint .icon {
+  width: .9375rem;
+  height: .9375rem;
+  color: var(--primary-text);
+  margin-top: .125rem;
+}
+.heatmap-hint strong {
+  color: var(--primary-text);
+  font-weight: 700;
+}
