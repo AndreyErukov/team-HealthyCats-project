@@ -1258,6 +1258,8 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
 .heatmap-hint strong {
   color: var(--primary-text);
   font-weight: 700;
+}
+
 .habit-card-actions {
   display: inline-flex;
   align-items: center;
