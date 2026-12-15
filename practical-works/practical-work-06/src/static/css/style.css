@@ -1056,6 +1056,208 @@ fieldset > legend + .field-hint { margin-top: -.125rem; margin-bottom: .875rem; 
   .team-note { margin-top: 1.25rem; font-size: .6875rem; }
 }
 
+/* Доработки СР7: чекбокс быстрого входа и мобильная нижняя панель навигации */
+.auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  margin: -.125rem 0 1.125rem;
+  font-size: .75rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.auth-remember:hover { color: var(--text); }
+
+.mobile-nav { display: none; }
+
+@media (max-width: 860px) {
+  .mobile-menu-toggle {
+    width: auto;
+    padding: 0 .75rem;
+    gap: .375rem;
+    font-size: .75rem;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+  }
+  .mobile-menu-toggle:hover {
+    background: var(--mint);
+    border-color: var(--border-strong);
+    color: var(--primary-text);
+  }
+  .mobile-menu-toggle .icon {
+    width: 1.0625rem;
+    height: 1.0625rem;
+  }
+
+  .mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 18px rgba(30, 57, 39, .06);
+    padding: .3125rem .25rem calc(.375rem + env(safe-area-inset-bottom));
+  }
+  html[data-theme='dark'] .mobile-nav {
+    box-shadow: 0 -4px 18px rgba(0, 0, 0, .28);
+  }
+
+  .mobile-nav-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .1875rem;
+    min-height: 3.125rem;
+    padding: .25rem .125rem;
+    border-radius: .625rem;
+    color: var(--muted);
+    min-width: 0;
+    transition: color .15s;
+  }
+  .mobile-nav-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 1.6875rem;
+    border-radius: 999px;
+    transition: background .15s, color .15s;
+  }
+  .mobile-nav-icon .icon {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .mobile-nav-label {
+    font-size: clamp(9.5px, 2.5vw, 11px);
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobile-nav-link:hover { color: var(--text); }
+  .mobile-nav-link.is-active { color: var(--primary-text); }
+  .mobile-nav-link.is-active .mobile-nav-icon {
+    background: var(--mint);
+    color: var(--primary-text);
+  }
+  .mobile-nav-link.is-active .mobile-nav-icon .icon {
+    stroke-width: 2.1;
+  }
+  .mobile-nav-link.is-active .mobile-nav-label {
+    font-weight: 750;
+  }
+
+  .main-shell {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+  .toast-stack {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media print {
+  .mobile-nav { display: none !important; }
+}
+
+/* Доработки СР7 (№5 и №7): индикатор пароля и пояснение к тепловой карте */
+.password-strength {
+  margin-top: .5625rem;
+}
+.password-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .3125rem;
+  margin-bottom: .375rem;
+}
+.password-strength-bars > span {
+  height: .25rem;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background .15s;
+}
+.password-strength[data-level='weak'] .password-strength-bars > span:nth-child(1) {
+  background: var(--danger);
+}
+.password-strength[data-level='medium'] .password-strength-bars > span:nth-child(-n+2) {
+  background: var(--warm-text);
+}
+.password-strength[data-level='strong'] .password-strength-bars > span {
+  background: var(--primary);
+}
+.password-strength-label {
+  font-size: .6875rem;
+  line-height: 1.5;
+  color: var(--muted);
+  font-weight: 600;
+}
+.password-strength[data-level='weak'] .password-strength-label { color: var(--danger); }
+.password-strength[data-level='medium'] .password-strength-label { color: var(--warm-text); }
+.password-strength[data-level='strong'] .password-strength-label { color: var(--primary-text); }
+
+.password-rules {
+  list-style: none;
+  margin: .4375rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  font-size: .625rem;
+  color: var(--muted);
+}
+.password-rules li {
+  display: inline-flex;
+  align-items: center;
+  gap: .3125rem;
+}
+.password-rules li::before {
+  content: '';
+  width: .375rem;
+  height: .375rem;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+.password-rules li.is-met {
+  color: var(--primary-text);
+  font-weight: 650;
+}
+.password-rules li.is-met::before {
+  background: var(--primary);
+}
+
+.heatmap-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin-top: 1rem;
+  padding: .75rem .875rem;
+  border-radius: .625rem;
+  background: var(--mint-tint);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: .6875rem;
+  line-height: 1.6;
+}
+.heatmap-hint .icon {
+  width: .9375rem;
+  height: .9375rem;
+  color: var(--primary-text);
+  margin-top: .125rem;
+}
+.heatmap-hint strong {
+  color: var(--primary-text);
+  font-weight: 700;
 .habit-card-actions {
   display: inline-flex;
   align-items: center;

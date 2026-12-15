@@ -23,6 +23,19 @@ except ImportError:
 # Логин: от 3 до 50 символов, латиница, цифры и базовые знаки (подходит и для email)
 LOGIN_PATTERN = re.compile(r"^[a-zA-Z0-9._@+-]{3,50}$")
 MIN_PASSWORD_LENGTH = 8
+COMMON_WEAK_PASSWORDS = frozenset({
+    "12345678",
+    "123456789",
+    "1234567890",
+    "qwerty123",
+    "qwertyui",
+    "password",
+    "password1",
+    "password123",
+    "admin123",
+    "11111111",
+    "00000000",
+})
 
 
 # ---------------------------------------------------------------------------
@@ -56,8 +69,18 @@ def validate_registration_data(
             "латинские буквы, цифры или знаки . _ @ + -"
         )
 
-    if len(password or "") < MIN_PASSWORD_LENGTH or len(password or "") > 128:
+    raw_password = password or ""
+    if len(raw_password) < MIN_PASSWORD_LENGTH or len(raw_password) > 128:
         return f"Пароль должен содержать от {MIN_PASSWORD_LENGTH} до 128 символов."
+
+    has_letter = bool(re.search(r"[A-Za-zА-Яа-яЁё]", raw_password))
+    has_digit = bool(re.search(r"\d", raw_password))
+    if not (has_letter and has_digit):
+        return "Пароль должен содержать хотя бы одну букву и одну цифру."
+
+    lower_password = raw_password.lower()
+    if lower_password in COMMON_WEAK_PASSWORDS or lower_password == clean_login:
+        return "Этот пароль слишком простой. Придумай более надёжную комбинацию."
 
     if password_confirm is not None and password != password_confirm:
         return "Пароли не совпадают. Проверь ввод ещё раз."
@@ -201,6 +224,7 @@ def init_auth(app):
             error="",
             form_login="",
             form_name="",
+            form_remember=True,
         )
 
     @app.route("/login", methods=["GET", "POST"])
@@ -210,6 +234,7 @@ def init_auth(app):
 
         raw_login = request.form.get("login", "")
         password = request.form.get("password", "")
+        remember_me = request.form.get("remember_me") in ("1", "on", "true")
 
         result = authenticate_user(raw_login, password)
         if not result["ok"]:
@@ -220,11 +245,13 @@ def init_auth(app):
                     error=result["error"],
                     form_login=raw_login.strip(),
                     form_name="",
+                    form_remember=remember_me,
                 ),
                 400,
             )
 
         session.clear()
+        session.permanent = remember_me
         session["user_id"] = result["user"]["id"]
         flash("С возвращением!", "success")
         return redirect(url_for("today"), code=303)
@@ -252,11 +279,13 @@ def init_auth(app):
                     error=result["error"],
                     form_login=raw_login.strip(),
                     form_name=raw_name.strip(),
+                    form_remember=True,
                 ),
                 400,
             )
 
         session.clear()
+        session.permanent = True
         session["user_id"] = result["user"]["id"]
         flash("Аккаунт создан. Начнём с одного небольшого шага.", "success")
         return redirect(url_for("today"), code=303)

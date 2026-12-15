@@ -259,8 +259,10 @@ def create_app(test_config=None):
         ),
         TIMEZONE=os.environ.get("TIMEZONE", "Europe/Moscow"),
         MAX_CONTENT_LENGTH=64 * 1024,
+        PERMANENT_SESSION_LIFETIME=timedelta(days=30),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_REFRESH_EACH_REQUEST=True,
     )
     if test_config:
         app.config.update(test_config)

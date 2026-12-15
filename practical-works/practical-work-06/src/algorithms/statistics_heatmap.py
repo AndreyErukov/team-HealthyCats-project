@@ -97,10 +97,15 @@ def get_weekly_stats(habits, logs, pauses, week_start_date):
 def build_heatmap_matrix(year, month, habits, logs, pauses):
     """Строит матрицу недель месяца для тепловой карты."""
     done_ids_by_date = {}
+    minimum_ids_by_date = {}
     for log in logs:
-        if log.get("status") in DONE_STATUSES and log.get("log_date"):
+        status = log.get("status")
+        if status in DONE_STATUSES and log.get("log_date"):
             log_date = str(log["log_date"])[:10]
-            done_ids_by_date.setdefault(log_date, set()).add(log.get("habit_id"))
+            habit_id = log.get("habit_id")
+            done_ids_by_date.setdefault(log_date, set()).add(habit_id)
+            if status == "minimum":
+                minimum_ids_by_date.setdefault(log_date, set()).add(habit_id)
 
     matrix = []
     for week in calendar.monthcalendar(year, month):
@@ -121,12 +126,14 @@ def build_heatmap_matrix(year, month, habits, logs, pauses):
 
             planned = len(planned_ids)
             completed = len(done_ids_by_date.get(day_key, set()) & planned_ids)
+            minimums = len(minimum_ids_by_date.get(day_key, set()) & planned_ids)
 
             week_row.append({
                 "day": day_number,
                 "date": day_key,
                 "planned": planned,
                 "completed": completed,
+                "minimums": minimums,
                 "is_paused": is_paused,
                 "level": _get_level(planned, completed),
             })

@@ -10,11 +10,11 @@
     <a href="#main-content" class="skip-link">Перейти к содержимому</a>
     <header class="mobile-header" id="mobile-header">
       {{ brand() }}
-      <button class="icon-button"
+      <button class="icon-button mobile-menu-toggle"
               id="menu-toggle"
               aria-controls="sidebar"
               aria-expanded="false"
-              aria-label="Открыть меню">{{ icon("menu") }}</button>
+              aria-label="Открыть меню">{{ icon("menu") }}<span>Меню</span></button>
     </header>
     <button class="sidebar-overlay"
             id="sidebar-overlay"
@@ -68,6 +68,16 @@
         </footer>
       </div>
     </main>
+    <nav class="mobile-nav" aria-label="Быстрая навигация">
+      {% for id, label, symbol in [('today', 'Сегодня', 'house'), ('habits', 'Привычки', 'list-checks'), ('statistics', 'Статистика', 'chart-no-axes-column-increasing'), ('support', 'Поддержка', 'heart-handshake'), ('settings', 'Настройки', 'settings-2')] %}
+        <a href="{{ url_for(id) }}"
+           class="mobile-nav-link {% if active == id %}is-active{% endif %}"
+           {% if active == id %}aria-current="page"{% endif %}>
+          <span class="mobile-nav-icon">{{ icon(symbol) }}</span>
+          <span class="mobile-nav-label">{{ label }}</span>
+        </a>
+      {% endfor %}
+    </nav>
     <div class="toast-stack"
          id="toast-stack"
          role="status"

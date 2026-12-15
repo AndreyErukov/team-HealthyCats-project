@@ -44,6 +44,7 @@
             <div class="form-field">
               <label class="field-label" for="login-username">Логин</label><input id="login-username"
                                                                                   name="login"
+                                                                                  value="{{ form_login if tab == 'login' else '' }}"
                                                                                   placeholder="Например, evgeny"
                                                                                   autocomplete="username"
                                                                                   maxlength="80"
@@ -64,7 +65,31 @@
                                         aria-label="Показать пароль"
                                         aria-pressed="false">{{ icon("eye") }}</button>
               </div>
+              <div class="password-strength" id="password-strength" data-level="empty">
+                <div class="password-strength-bars" aria-hidden="true">
+                  <span data-strength-bar></span>
+                  <span data-strength-bar></span>
+                  <span data-strength-bar></span>
+                </div>
+                <p class="password-strength-label"
+                   id="password-strength-label"
+                   data-strength-label
+                   aria-live="polite">Минимум 8 символов, буквы и цифры</p>
+                <ul class="password-rules">
+                  <li data-password-rule="length">От 8 символов</li>
+                  <li data-password-rule="letter">Буквы</li>
+                  <li data-password-rule="digit">Цифры</li>
+                  <li data-password-rule="extra">Заглавная буква или спецсимвол</li>
+                </ul>
+              </div>
             </div>
+            <label class="auth-remember">
+              <input type="checkbox"
+                     name="remember_me"
+                     value="1"
+                     {% if form_remember|default(true) %}checked{% endif %}>
+              <span>Оставаться в системе на 30 дней</span>
+            </label>
             <button class="button button-primary button-full"
                     type="submit">Войти {{ icon("arrow-right") }}</button>
           </form>
@@ -78,6 +103,7 @@
             <div class="form-field">
               <label class="field-label" for="register-name">Как тебя зовут?</label><input id="register-name"
                                                                                            name="name"
+                                                                                           value="{{ form_name if tab == 'register' else '' }}"
                                                                                            placeholder="Твоё имя"
                                                                                            autocomplete="off"
                                                                                            maxlength="80"
@@ -86,6 +112,7 @@
             <div class="form-field">
               <label class="field-label" for="register-username">Логин</label><input id="register-username"
                                                                                      name="login"
+                                                                                     value="{{ form_login if tab == 'register' else '' }}"
                                                                                      placeholder="Придумай логин"
                                                                                      autocomplete="username"
                                                                                      maxlength="80"
@@ -95,6 +122,7 @@
               <label class="field-label" for="register-password">Пароль</label>
               <div class="password-field">
                 <input id="register-password"
+                       aria-describedby="password-strength-label"
                        type="password"
                        name="password"
                        placeholder="Не менее 8 символов"

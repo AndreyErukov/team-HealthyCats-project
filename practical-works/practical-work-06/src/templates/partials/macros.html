@@ -61,8 +61,7 @@
           aria-hidden="true">{% if status in ["done", "minimum"] %}{{ icon("check") }}{% endif %}</span>
     <div class="task-description">
       <h3>{{ habit.task }}</h3>
-      <p>{% if status == "minimum" %}Минимум: {{ habit.minimum }}{% else %}После {{ habit.trigger }} <span class="meta-dot">·</span> {{ habit.duration }}{% endif %}</p>
-    </div>
+      <p>{% if status == "minimum" %}Минимум: {{ habit.minimum }} <span class="meta-dot">·</span> Засчитано в прогресс и серию{% else %}После {{ habit.trigger }} <span class="meta-dot">·</span> {{ habit.duration }}{% endif %}</p>    </div>
     <form action="{{ url_for('log_habit', habit_id=habit.id) }}"
           method="post"
           class="task-actions" data-habit-log>
@@ -88,7 +87,7 @@
         <button class="button button-soft button-small"
                 name="status"
                 value="minimum"
-                title="{{ habit.minimum }}"
+                title="Минимум ({{ habit.minimum }}) — засчитается в прогресс дня и сохранит серию"
                 {% if paused %}disabled{% endif %}>Минимум</button>
       {% endif %}
     </form>
