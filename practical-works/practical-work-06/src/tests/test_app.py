@@ -410,6 +410,15 @@ def test_planned_pause_can_be_cancelled_early_without_erasing_history(client, us
     assert previous["is_active"] == 1
     assert future["is_active"] == 0
 
+def test_pause_validation_rejects_unreasonably_long_period(client, user_id):
+    response = post(client, "/schedule/save", {
+        "intent": "pause", "duration": "dates",
+        "start": "1900-01-01", "end": "2099-01-01",
+        "days": [str(i) for i in range(7)],
+    })
+    assert response.status_code == 400
+    assert database.get_user_pauses(user_id) == []
+
 
 def test_deactivating_current_pause_keeps_historical_interval(app, user_id):
     today = current_date()
