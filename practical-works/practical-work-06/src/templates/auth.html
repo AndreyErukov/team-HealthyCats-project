@@ -65,23 +65,6 @@
                                         aria-label="Показать пароль"
                                         aria-pressed="false">{{ icon("eye") }}</button>
               </div>
-              <div class="password-strength" id="password-strength" data-level="empty">
-                <div class="password-strength-bars" aria-hidden="true">
-                  <span data-strength-bar></span>
-                  <span data-strength-bar></span>
-                  <span data-strength-bar></span>
-                </div>
-                <p class="password-strength-label"
-                   id="password-strength-label"
-                   data-strength-label
-                   aria-live="polite">Минимум 8 символов, буквы и цифры</p>
-                <ul class="password-rules">
-                  <li data-password-rule="length">От 8 символов</li>
-                  <li data-password-rule="letter">Буквы</li>
-                  <li data-password-rule="digit">Цифры</li>
-                  <li data-password-rule="extra">Заглавная буква или спецсимвол</li>
-                </ul>
-              </div>
             </div>
             <label class="auth-remember">
               <input type="checkbox"
@@ -133,6 +116,23 @@
                                         data-toggle-password="register-password"
                                         aria-label="Показать пароль"
                                         aria-pressed="false">{{ icon("eye") }}</button>
+              </div>
+              <div class="password-strength" id="password-strength" data-level="empty">
+                <div class="password-strength-bars" aria-hidden="true">
+                  <span data-strength-bar></span>
+                  <span data-strength-bar></span>
+                  <span data-strength-bar></span>
+                </div>
+                <p class="password-strength-label"
+                   id="password-strength-label"
+                   data-strength-label
+                   aria-live="polite">Минимум 8 символов, буквы и цифры</p>
+                <ul class="password-rules">
+                  <li data-password-rule="length">От 8 символов</li>
+                  <li data-password-rule="letter">Буквы</li>
+                  <li data-password-rule="digit">Цифры</li>
+                  <li data-password-rule="extra">Заглавная буква или спецсимвол</li>
+                </ul>
               </div>
             </div>
             <button class="button button-primary button-full"
