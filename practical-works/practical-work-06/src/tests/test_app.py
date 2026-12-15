@@ -611,11 +611,11 @@ def test_default_work_days_are_all_week(tmp_path, monkeypatch):
     assert schedule["work_days"] == [0, 1, 2, 3, 4, 5, 6]
 
 
-def test_new_habit_form_selects_all_seven_days_by_default(client):
+def test_new_habit_form_has_no_days_selected_by_default(client):
     html = client.get("/habits/new").get_data(as_text=True)
     day_inputs = re.findall(r'<input\b[^>]*\bname="days"[^>]*>', html)
     assert len(day_inputs) == 7
-    assert all("checked" in tag for tag in day_inputs)
+    assert all("checked" not in tag for tag in day_inputs)
 
 
 def test_delete_own_habit_and_forbid_foreign_delete(app, client, user_id):
