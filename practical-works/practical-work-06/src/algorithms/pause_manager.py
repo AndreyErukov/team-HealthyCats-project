@@ -59,6 +59,22 @@ def build_pause_range(duration, today_date, start="", end=""):
                 "end_date": end_date.isoformat(),
                 "error": "Нельзя запланировать паузу, которая целиком находится в прошлом."
             }
+            
+        if start_date < today - timedelta(days=7):
+            return {
+                "is_valid": False,
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "error": "Начало паузы не может быть раньше, чем за неделю до сегодня.",
+            }
+            
+        if end_date > today + timedelta(days=365):
+            return {
+                "is_valid": False,
+                "start_date": start_date.isoformat(),
+                "end_date": end_date.isoformat(),
+                "error": "Пауза не может длиться больше года.",
+            }
 
         return {
             "is_valid": True,
